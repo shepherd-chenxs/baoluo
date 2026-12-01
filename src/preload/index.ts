@@ -30,13 +30,6 @@ import type {
   AgentProgress,
   AgentTask,
 } from "../shared/agent-types";
-import type {
-  RuntimeChatMessage,
-  RuntimeChatReply,
-  RuntimeModelList,
-  RuntimePermissionId,
-  RuntimeState,
-} from "../shared/runtime-types";
 import type { LlmRoute } from "../shared/llm-types";
 import type {
   SniffProgress,
@@ -570,28 +563,7 @@ const conversationApi = {
   remove: (id: string): Promise<void> => ipcRenderer.invoke("conv:remove", id),
 };
 
-/**
- * 集成运行时（设置 → 运行时）。对话区只读 activeId，不做切换 ——
- * 换运行时要回设置页，这里不提供口子。
- */
-const runtimeApi = {
-  state: (): Promise<RuntimeState> => ipcRenderer.invoke("runtime:state"),
-  detect: (): Promise<RuntimeState> => ipcRenderer.invoke("runtime:detect"),
-  apply: (id: string | null): Promise<RuntimeState> => ipcRenderer.invoke("runtime:apply", id),
-  /** 对话区底部的模型 / 权限范围：只改当前已应用那个运行时的偏好 */
-  setPrefs: (patch: {
-    model?: string | null;
-    permission?: RuntimePermissionId;
-  }): Promise<RuntimeState> => ipcRenderer.invoke("runtime:prefs", patch),
-  /** 模型清单：现读 CLI 自己的配置；force=true 跳过 30 秒缓存（菜单里点「重读」） */
-  models: (id?: string, force?: boolean): Promise<RuntimeModelList> =>
-    ipcRenderer.invoke("runtime:models", id, force),
-  openSkillsDir: (): Promise<void> => ipcRenderer.invoke("runtime:openSkillsDir"),
-  chat: (messages: RuntimeChatMessage[]): Promise<RuntimeChatReply> =>
-    ipcRenderer.invoke("runtime:chat", { messages }),
-};
-
-/** 文案/分镜由谁写：运行时优先，没接运行时才回落到 AI 服务 */
+/** 文案/分镜由谁写：只有「设置 → AI 服务」那套接口 */
 const llmApi = {
   route: (): Promise<LlmRoute> => ipcRenderer.invoke("llm:route"),
 };
@@ -651,7 +623,6 @@ contextBridge.exposeInMainWorld("localTts", localTtsApi);
 contextBridge.exposeInMainWorld("sniff", sniffApi);
 contextBridge.exposeInMainWorld("agent", agentApi);
 contextBridge.exposeInMainWorld("conv", conversationApi);
-contextBridge.exposeInMainWorld("runtime", runtimeApi);
 contextBridge.exposeInMainWorld("llm", llmApi);
 contextBridge.exposeInMainWorld("textcard", textCardApi);
 contextBridge.exposeInMainWorld("update", updateApi);
@@ -676,7 +647,6 @@ export type LocalTtsApi = typeof localTtsApi;
 export type SniffApi = typeof sniffApi;
 export type AgentApi = typeof agentApi;
 export type ConversationApi = typeof conversationApi;
-export type RuntimeApi = typeof runtimeApi;
 export type LlmApi = typeof llmApi;
 export type TextCardApi = typeof textCardApi;
 export type UpdateApi = typeof updateApi;

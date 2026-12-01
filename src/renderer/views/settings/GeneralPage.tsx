@@ -36,6 +36,9 @@ export default function GeneralPage() {
   const [materialsDir, setMaterialsDir] = useState("");
   const [defaultMaterialsDir, setDefaultMaterialsDir] = useState("");
 
+  /** 检查更新 / 下载安装包走 GitHub 国内镜像；未设置 = 开 */
+  const [githubMirror, setGithubMirror] = useState(true);
+
   const [error, setError] = useState<string | null>(null);
 
   /** 数据目录（模型/运行时所在地），可换盘 */
@@ -60,6 +63,7 @@ export default function GeneralPage() {
         const app = await window.settings.get();
         setOutputDir(app.outputDir ?? "");
         setMaterialsDir(app.materialsDir ?? "");
+        setGithubMirror(app.githubMirror !== false);
         setDefaultOutDir(await window.dialogue.defaultOutputDir());
         setDefaultMaterialsDir(await window.materials.defaultSaveDir());
       } catch {
@@ -155,6 +159,19 @@ export default function GeneralPage() {
     await window.settings.update({ outputDir, materialsDir });
   }
 
+  /** 镜像开关即时落盘；失败就把 UI 拨回去，别留下「看起来开了其实没存」 */
+  async function toggleGithubMirror() {
+    const next = !githubMirror;
+    setGithubMirror(next);
+    setError(null);
+    try {
+      await window.settings.update({ githubMirror: next });
+    } catch (e) {
+      setGithubMirror(!next);
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
   async function handleReset() {
     setError(null);
     setOutputDir("");
@@ -186,6 +203,36 @@ export default function GeneralPage() {
           <button className="secondary" onClick={pickMaterialsDir}>
             选择
           </button>
+        </div>
+      </div>
+
+      <div className="card-pad" style={{ marginTop: 16 }}>
+        <div
+          className="panel-title"
+          style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}
+        >
+          <span>国内镜像</span>
+          <span className="tpl-toggle">
+            <span className="tpl-toggle-label">
+              {githubMirror ? "已启用" : "已关闭"}
+            </span>
+            <button
+              type="button"
+              className={`plugin-switch${githubMirror ? " on" : ""}`}
+              role="switch"
+              aria-checked={githubMirror}
+              aria-label="启用国内镜像"
+              title="检查更新与下载安装包时走 GitHub 国内加速镜像；关闭后直连 GitHub"
+              onClick={() => void toggleGithubMirror()}
+            >
+              <span className="plugin-switch-knob" />
+            </button>
+          </span>
+        </div>
+
+        <div className="hint" style={{ marginTop: 12 }}>
+          开启后，检查更新和下载安装包会依次尝试 ghfast / gh-proxy / ghproxy 等 GitHub
+          国内加速镜像，最后回退直连。关闭则只直连 GitHub，适合海外网络或镜像不可用时。
         </div>
       </div>
 

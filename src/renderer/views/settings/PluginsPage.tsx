@@ -26,6 +26,7 @@ import {
   type ImageProviderKey,
 } from "../../../shared/image-providers";
 import DoubaoLoginChip from "../../components/DoubaoLoginChip";
+import BeeSelect from "../../components/BeeSelect";
 
 /** 带配置窗口的插件：点「配置」弹窗 */
 const CONFIGURABLE: PluginKey[] = ["modelscope", "doubao"];
@@ -96,33 +97,37 @@ export default function PluginsPage({
 
   return (
     <>
-      <div className="card-pad">
-        <div className="panel-title">插件</div>
-        <p className="story-muted" style={{ margin: "4px 0 12px" }}>
-          按需安装功能模块：卸载后工作台右侧面板的插件卡片和「＋」菜单里不再显示对应入口，数据与配置保留，随时可装回来。
-          生图引擎类插件装好后点「配置」填连接参数，并在配置窗口里设为当前引擎。
-        </p>
-        <div className="plugin-list">
-          {PLUGINS.map((p) => {
-            const on = !!installed && installed.includes(p.key);
-            const configurable = CONFIGURABLE.includes(p.key);
-            const engineActive = configurable && activeEngine === p.key;
-            return (
-              <div key={p.key} className={`plugin-item${on ? " installed" : ""}`}>
-                <div className="plugin-item-head">
-                  <div className="plugin-item-title">
-                    <span
-                      className="plugin-item-icon"
-                      style={{ background: PLUGIN_ICONS[p.key].bg }}
-                      aria-hidden="true"
-                    >
-                      {PLUGIN_ICONS[p.key].emoji}
-                    </span>
-                    <div className="plugin-item-name">
-                      {p.name}
-                      {engineActive && <span className="plugin-engine-chip">使用中</span>}
-                    </div>
+      <div className="plugin-list">
+        {PLUGINS.map((p) => {
+          const on = !!installed && installed.includes(p.key);
+          const configurable = CONFIGURABLE.includes(p.key);
+          const engineActive = configurable && activeEngine === p.key;
+          return (
+            <div key={p.key} className={`plugin-item${on ? " installed" : ""}`}>
+              <div className="plugin-item-head">
+                <div className="plugin-item-title">
+                  <span
+                    className="plugin-item-icon"
+                    style={{ background: PLUGIN_ICONS[p.key].bg }}
+                    aria-hidden="true"
+                  >
+                    {PLUGIN_ICONS[p.key].emoji}
+                  </span>
+                  <div className="plugin-item-name">
+                    {p.name}
+                    {engineActive && <span className="plugin-engine-chip">使用中</span>}
                   </div>
+                </div>
+                <div className="plugin-item-head-ops">
+                  {configurable && on && (
+                    <button
+                      type="button"
+                      className="secondary small"
+                      onClick={() => setConfigKey(p.key)}
+                    >
+                      配置
+                    </button>
+                  )}
                   <button
                     type="button"
                     className={`plugin-switch${on ? " on" : ""}`}
@@ -135,24 +140,13 @@ export default function PluginsPage({
                     <span className="plugin-switch-knob" />
                   </button>
                 </div>
-                <div className="plugin-item-desc">{p.desc}</div>
-                {configurable && on && (
-                  <div className="plugin-item-ops">
-                    <button
-                      type="button"
-                      className="secondary small"
-                      onClick={() => setConfigKey(p.key)}
-                    >
-                      配置
-                    </button>
-                  </div>
-                )}
               </div>
-            );
-          })}
-        </div>
-        {!installed && <p className="status">设置读取中…</p>}
+              <div className="plugin-item-desc">{p.desc}</div>
+            </div>
+          );
+        })}
       </div>
+      {!installed && <p className="status">设置读取中…</p>}
       {error && <div className="error">{error}</div>}
 
       {configKey === "modelscope" && (
@@ -165,7 +159,7 @@ export default function PluginsPage({
       {configKey === "doubao" && (
         <div className="modal-overlay" onClick={() => setConfigKey(null)}>
           <div
-            className="modal-card clone-modal"
+            className="modal-card clone-modal doubao-config-modal"
             role="dialog"
             aria-label="配置豆包生图"
             onClick={(e) => e.stopPropagation()}
@@ -229,7 +223,6 @@ function ModelScopeConfig({
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [helpOpen, setHelpOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -268,7 +261,7 @@ function ModelScopeConfig({
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div
-        className="modal-card clone-modal"
+        className="modal-card clone-modal modelscope-config-modal"
         role="dialog"
         aria-label="配置 ModelScope 生图"
         onClick={(e) => e.stopPropagation()}
@@ -276,7 +269,7 @@ function ModelScopeConfig({
         <div className="clone-modal-head">
           <h3>ModelScope 生图</h3>
           <button type="button" className="secondary small" onClick={onClose}>
-            取消
+            关闭
           </button>
         </div>
         <div className="clone-modal-body">
@@ -290,59 +283,41 @@ function ModelScopeConfig({
               onChange={(e) => setToken(e.target.value)}
             />
           </div>
-          <div className="form-row">
-            <label />
-            <button type="button" className="key-help-icon" onClick={() => setHelpOpen((v) => !v)}>
-              ?
-            </button>
-          </div>
-          {helpOpen && (
-            <div className="hint">
-              打开 modelscope.cn，点右上角头像 → 访问令牌，复制 default 那条。
-              请先确认账号已绑定阿里云并完成实名认证，否则免费额度不生效（接口会报 401）。
-              <a
-                className="ai-key-url"
-                href="https://modelscope.cn/my/myaccesstoken"
-                target="_blank"
-                rel="noreferrer"
-              >
-                打开访问令牌页
-              </a>
-            </div>
-          )}
 
           <div className="form-row">
             <label>模型</label>
-            <input
-              value={model}
-              placeholder={MODELSCOPE_DEFAULT_MODEL}
-              title="留空用默认模型；也可以手填 ModelScope 上的其它模型 id"
-              onChange={(e) => setModel(e.target.value)}
+            <BeeSelect
+              value={model || MODELSCOPE_DEFAULT_MODEL}
+              title="选一个 ModelScope 生图模型"
+              options={MODELSCOPE_MODEL_PRESETS.map((m) => ({
+                value: m.value,
+                label: m.value === MODELSCOPE_DEFAULT_MODEL ? `${m.label} · 默认` : m.label,
+              }))}
+              onChange={setModel}
             />
-          </div>
-          <div className="ai-provider-row" style={{ paddingLeft: 130 }}>
-            {MODELSCOPE_MODEL_PRESETS.map((m) => (
-              <button
-                key={m.value}
-                type="button"
-                className={`secondary small ${model === m.value ? "ai-provider-active" : ""}`}
-                title={m.value}
-                onClick={() => setModel(m.value)}
-              >
-                {m.label}
-              </button>
-            ))}
           </div>
 
           <div className="form-row">
             <label>出图尺寸</label>
-            <select value={size} onChange={(e) => setSize(e.target.value)}>
-              {MODELSCOPE_SIZE_PRESETS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
+            <BeeSelect
+              value={size}
+              title="出图尺寸；「自动」按分镜画面的画面比例选"
+              options={MODELSCOPE_SIZE_PRESETS.map((o) => ({ value: o.value, label: o.label }))}
+              onChange={setSize}
+            />
+          </div>
+
+          <div className="hint">
+            打开 modelscope.cn，点右上角头像 → 访问令牌，复制 default 那条。
+            请先确认账号已绑定阿里云并完成实名认证，否则免费额度不生效（接口会报 401）。
+            <a
+              className="ai-key-url"
+              href="https://modelscope.cn/my/myaccesstoken"
+              target="_blank"
+              rel="noreferrer"
+            >
+              打开访问令牌页
+            </a>
           </div>
         </div>
         <div className="clone-modal-actions">

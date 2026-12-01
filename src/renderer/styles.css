@@ -2121,6 +2121,34 @@ select option {
   justify-content: space-between;
   gap: 12px;
 }
+/* ModelScope 配置窗口：表单行不多，宽度介于豆包窗与原 720px 之间；行距放宽显舒展 */
+.modelscope-config-modal {
+  width: min(640px, calc(100vw - 48px));
+}
+.modelscope-config-modal .clone-modal-body {
+  gap: 18px;
+  padding: 6px 2px 10px;
+}
+/* 这个窗口的表单只有「标签 + 控件」两列，不占第三列，
+   否则输入框/下拉框会平白空出 96px（复制自声音克隆弹窗的三列布局） */
+.modelscope-config-modal .form-row {
+  grid-template-columns: 88px minmax(0, 1fr);
+}
+
+/* 豆包配置窗口：比通用配置窗窄一点、高一点，正文上下留白更多 */
+.doubao-config-modal {
+  width: min(520px, calc(100vw - 48px));
+  min-height: 300px;
+}
+.doubao-config-modal .clone-modal-body {
+  flex: 1;
+  justify-content: flex-start;
+  padding: 0 2px 8px;
+}
+/* 说明文字贴着标题，登录按钮沉到正文底部，别让中间空一大块 */
+.doubao-config-modal .clone-modal-body > div:last-child {
+  margin-top: auto;
+}
 .clone-modal-head h3 {
   margin: 0;
   font-size: 17px;
@@ -5537,29 +5565,6 @@ select option {
   word-break: break-all;
 }
 
-/* API Key 输入框后的帮助图标：点开展示获取 Key 的说明 */
-.key-help-icon {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 1px solid rgba(0, 0, 0, 0.24);
-  background: transparent;
-  color: #6e6e73;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  padding: 0;
-}
-.key-help-icon:hover {
-  color: #1d1d1f;
-  border-color: rgba(0, 0, 0, 0.4);
-}
-
 /* ---------------- 删除确认框（ConfirmDialog） ---------------- */
 .confirm-mask {
   position: fixed;
@@ -5663,7 +5668,7 @@ select option {
 
 /* ---------------- 对话输入区：＋ 加图按钮与附件缩略图 ---------------- */
 /* ---------------- 插件管理（设置 → 插件） ----------------
-   卡片式：一行三张，标题行右侧是安装开关，说明在下，「配置」贴底。 */
+   卡片式：一行三张，标题行右侧是「配置」与安装开关，说明在下。 */
 .plugin-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -5681,12 +5686,18 @@ select option {
 .plugin-item.installed {
   border-color: rgba(0, 0, 0, 0.12);
 }
-/* 卡片头：图标 + 名称（含「使用中」标签）在左，安装开关贴右 */
+/* 卡片头：图标 + 名称（含「使用中」标签）在左，配置按钮与安装开关贴右 */
 .plugin-item-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+.plugin-item-head-ops {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 .plugin-item-title {
   display: flex;
@@ -5704,13 +5715,6 @@ select option {
   border-radius: 8px;
   font-size: 17px;
   flex-shrink: 0;
-}
-/* 卡片底部操作区：只有引擎类插件有「配置」，贴底对齐 */
-.plugin-item-ops {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: auto;
 }
 /* 窗口偏窄时退成两列，卡片不至于挤成一条 */
 @media (max-width: 1080px) {
@@ -6020,439 +6024,6 @@ select option {
 .tpl-default-chip.is-builtin {
   color: #0066d6;
   background: rgba(0, 122, 255, 0.14);
-}
-
-/* ---------------- 设置 → 运行时（集成运行时） ---------------- */
-.runtime-page {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.runtime-tip {
-  padding: 12px 14px;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  border-radius: 12px;
-  background: #f5f7fb;
-  font-size: 12.5px;
-  line-height: 1.7;
-  color: #3a3a3c;
-}
-.runtime-tip b {
-  color: #1d1d1f;
-}
-.runtime-tip-sub {
-  display: block;
-  margin-top: 4px;
-  font-size: 12px;
-  color: #86868b;
-}
-.runtime-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.runtime-head-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: #1d1d1f;
-}
-.runtime-head-title .count {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: #eef0f4;
-  color: #636366;
-  font-size: 11px;
-  font-weight: 500;
-}
-.runtime-head button {
-  margin-left: auto;
-}
-.runtime-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.runtime-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: 12px;
-  background: #fff;
-}
-/* 已应用的那一条：淡蓝描边，一眼看出"现在用的是它" */
-.runtime-item.applied {
-  border-color: rgba(0, 122, 255, 0.45);
-  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.08);
-}
-.runtime-mark {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: #eef4ff;
-  color: #0066d6;
-  font-size: 13px;
-  font-weight: 600;
-}
-.runtime-text {
-  flex: 1;
-  min-width: 0;
-}
-.runtime-name {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #1d1d1f;
-}
-.runtime-version {
-  font-size: 11px;
-  font-weight: 500;
-  color: #86868b;
-}
-.runtime-badge {
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 500;
-}
-.runtime-badge.ok {
-  background: rgba(52, 199, 89, 0.12);
-  color: #1f8f43;
-}
-.runtime-badge.warn {
-  background: rgba(255, 149, 0, 0.14);
-  color: #a56200;
-}
-.runtime-applied {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: rgba(0, 122, 255, 0.1);
-  color: #0066d6;
-  font-size: 11px;
-  font-weight: 500;
-}
-.runtime-path {
-  margin-top: 3px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11.5px;
-  color: #86868b;
-}
-.runtime-note {
-  margin-top: 4px;
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: #a56200;
-}
-.runtime-ops {
-  flex-shrink: 0;
-}
-.runtime-empty {
-  padding: 18px 16px;
-  border: 1px dashed rgba(0, 0, 0, 0.14);
-  border-radius: 12px;
-  text-align: center;
-  font-size: 12px;
-  line-height: 1.7;
-  color: #86868b;
-}
-.runtime-empty b {
-  display: block;
-  margin-bottom: 4px;
-  font-size: 13px;
-  color: #1d1d1f;
-}
-.runtime-warn {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border: 1px solid rgba(255, 149, 0, 0.25);
-  border-radius: 12px;
-  background: rgba(255, 149, 0, 0.08);
-  font-size: 12px;
-  line-height: 1.6;
-  color: #8a5300;
-}
-.runtime-warn span {
-  flex: 1;
-}
-.runtime-skills {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(0, 0, 0, 0.06);
-}
-.runtime-skills-hint {
-  margin: 0;
-  font-size: 12px;
-  color: #86868b;
-}
-.runtime-skills-hint code {
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: #f2f3f5;
-  font-size: 11.5px;
-}
-.runtime-skill {
-  padding: 10px 12px;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: 10px;
-  background: #fff;
-}
-.runtime-skill-name {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #1d1d1f;
-}
-.runtime-skill-desc {
-  margin-top: 2px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: #86868b;
-}
-
-/* 运行时在想：气泡里的省略号，别让它看起来像卡死 */
-.ws-bubble.ws-typing {
-  color: #86868b;
-  letter-spacing: 1px;
-}
-
-/* ---------------- 输入框底部：权限范围 / 模型 两颗选择器 ----------------
-   和「＋」、发送按钮同一条底带：绝对定位在 .ws-input 里，不占 textarea 的布局。
-   菜单一律往上弹——下面就是窗口底边。 */
-.ws-pick {
-  position: absolute;
-  bottom: 9px;
-  z-index: 42;
-}
-.ws-pick-left {
-  left: 42px;
-}
-.ws-pick-right {
-  right: 68px;
-}
-.ws-pick-btn {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  max-width: 190px;
-  padding: 0 8px;
-  border: 1px solid rgba(0, 0, 0, 0.1);
-  border-radius: 999px;
-  background: #fff;
-  color: #3a3a3c;
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
-}
-.ws-pick-btn:hover,
-.ws-pick-btn.active {
-  border-color: rgba(0, 122, 255, 0.45);
-  background: rgba(0, 122, 255, 0.05);
-  color: #0066d6;
-}
-/* 完全访问：黄一下，提醒这档不设沙箱 */
-.ws-pick-btn.risky {
-  border-color: rgba(255, 149, 0, 0.45);
-  color: #a56200;
-}
-.ws-pick-icon {
-  flex-shrink: 0;
-  width: 13px;
-  height: 13px;
-}
-.ws-pick-label {
-  max-width: 132px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.ws-pick-caret {
-  flex-shrink: 0;
-  width: 10px;
-  height: 10px;
-  color: #b0b0b5;
-}
-.ws-pick-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  background: transparent;
-}
-.ws-pick-menu {
-  position: absolute;
-  left: 0;
-  bottom: calc(100% + 8px);
-  z-index: 41;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  width: 272px;
-  padding: 6px;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: 12px;
-  background: #fff;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-}
-.ws-pick-menu-right {
-  left: auto;
-  right: 0;
-}
-.ws-pick-title {
-  padding: 4px 8px 6px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.3px;
-  color: #86868b;
-}
-.ws-pick-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  padding: 7px 8px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: #1d1d1f;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.ws-pick-item:hover {
-  background: #f2f3f5;
-}
-.ws-pick-item.active {
-  background: #f0f5ff;
-}
-.ws-pick-check {
-  flex-shrink: 0;
-  width: 12px;
-  font-size: 11px;
-  line-height: 1.55;
-  color: #007aff;
-}
-.ws-pick-item-body {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.ws-pick-item-label {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12.5px;
-  font-weight: 500;
-}
-.ws-pick-risky {
-  padding: 0 5px;
-  border-radius: 999px;
-  background: rgba(255, 149, 0, 0.14);
-  color: #a56200;
-  font-size: 10px;
-  font-weight: 500;
-}
-.ws-pick-item-hint {
-  font-size: 11px;
-  line-height: 1.45;
-  color: #86868b;
-}
-.ws-pick-custom {
-  display: flex;
-  gap: 6px;
-  margin-top: 4px;
-  padding: 8px 8px 2px;
-  border-top: 1px solid rgba(0, 0, 0, 0.06);
-}
-.ws-pick-custom input {
-  flex: 1;
-  min-width: 0;
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: 7px;
-  background: #fff;
-  color: #1d1d1f;
-  font: inherit;
-  font-size: 12px;
-}
-.ws-pick-custom input:focus {
-  outline: none;
-  border-color: rgba(0, 122, 255, 0.5);
-}
-.ws-pick-custom button {
-  flex-shrink: 0;
-  height: 26px;
-  padding: 0 10px;
-  border: none;
-  border-radius: 7px;
-  background: #007aff;
-  color: #fff;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-.ws-pick-custom button:disabled {
-  background: #d3d5da;
-  cursor: default;
-}
-.ws-pick-foot {
-  padding: 6px 8px 2px;
-  font-size: 10.5px;
-  line-height: 1.5;
-  color: #a1a1a6;
-}
-
-/* 模型菜单：清单是现读的，可能很长（magpie 一次给十几个），给个上限自己滚 */
-.ws-pick-menu {
-  max-height: min(420px, calc(100vh - 200px));
-  overflow: auto;
-  /* 清单是异步塞进来的：插入 12 行会把"滚动锚点"顶到最底下（实测开场就滚到底部），
-     关掉锚定，菜单永远从第一项开始 */
-  overflow-anchor: none;
-}
-.ws-pick-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.ws-pick-reload {
-  padding: 0 2px;
-  border: none;
-  background: none;
-  color: #007aff;
-  font: inherit;
-  font-size: 10.5px;
-  cursor: pointer;
-}
-.ws-pick-reload:hover {
-  text-decoration: underline;
-}
-.ws-pick-note {
-  padding: 8px 8px 6px;
-  font-size: 11px;
-  line-height: 1.5;
-  color: #86868b;
-}
-.ws-pick-note.warn {
-  color: #a56200;
 }
 
 /* ---------------- 文字卡视频（插件页）

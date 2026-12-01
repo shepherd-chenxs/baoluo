@@ -39,21 +39,6 @@ import { runFfmpeg, probeAudioDuration } from "./dialogue/ffmpeg";
 import { describeFsError } from "./fsError";
 import type { AgentCreateResult, AgentTask } from "../shared/agent-types";
 import type { Conversation, ConversationSummary } from "../shared/conversation-types";
-import type {
-  RuntimeChatMessage,
-  RuntimeId,
-  RuntimePermissionId,
-  RuntimePrefs,
-  RuntimeState,
-} from "../shared/runtime-types";
-import {
-  normalizePrefs,
-  type RuntimeModelList,
-} from "../shared/runtime-types";
-import { cachedRuntimes, detectRuntimesCached, detectedAt } from "./runtime/detect";
-import { listSkills, skillsDir } from "./runtime/skills";
-import { chatWithRuntime, runtimeSkillsDir } from "./runtime/chat";
-import { modelsFor } from "./runtime/models";
 import { llmRoute } from "./llm";
 import { cancelTextCard, runTextCard, textCardOutputDir } from "./textcard";
 import type { TextCardRequest, TextCardResult } from "../shared/textcard-types";
@@ -1564,109 +1549,10 @@ export function registerIpc() {
     if (fs.existsSync(target)) shell.showItemInFolder(target);
   });
 
-  // -----------------------------------------------------------------
-  // 集成运行时（设置 → 运行时）：识别本机智能体 CLI，全局只应用一个
-  // -----------------------------------------------------------------
-
-  const RUNTIME_IDS: RuntimeId[] = ["codex", "claude", "gemini"];
-
-  /** 界面上「运行时」页需要的一切（已应用 + 识别结果 + 技能） */
-  function runtimeState(): RuntimeState {
-    const app0 = settings.getAppSettings();
-    const active = app0.runtime?.activeId ?? null;
-    const activeId = active && RUNTIME_IDS.includes(active) ? active : null;
-    const prefs = normalizePrefs(activeId ? app0.runtime?.prefs?.[activeId] : null);
-    return {
-      activeId,
-      detected: cachedRuntimes(),
-      skills: listSkills(),
-      skillsDir: skillsDir(),
-      detectedAt: detectedAt(),
-      model: prefs.model,
-      permission: prefs.permission,
-    };
-  }
-
-  ipcMain.handle("runtime:state", (): RuntimeState => runtimeState());
-
   /**
-   * 文案/分镜由谁写：应用了运行时就是它，没接运行时才回落到「AI 服务」。
-   * 界面拿它决定提示语（别再劝用户去填 Key）和②区那行引擎说明。
+   * 文案/分镜由谁写：只有「设置 → AI 服务」那套接口。
+   * 界面拿它决定提示语和②区那行引擎说明。
    */
   ipcMain.handle("llm:route", () => llmRoute());
-
-  /** 扫一遍本机（强制：用户点「识别 / 重新识别」才走这里） */
-  ipcMain.handle("runtime:detect", async (): Promise<RuntimeState> => {
-    await detectRuntimesCached(true);
-    return runtimeState();
-  });
-
-  /**
-   * 应用 / 取消应用。同一时间只有一个：写新的会直接覆盖旧的。
-   * 传 null 只在"已应用的那个已经从本机卸载了"时用（界面上才会出现这颗按钮）。
-   */
-  ipcMain.handle("runtime:apply", async (_e, id: string | null): Promise<RuntimeState> => {
-    if (id === null) {
-      settings.updateAppSettings({ runtime: undefined });
-      return runtimeState();
-    }
-    if (!RUNTIME_IDS.includes(id as RuntimeId)) throw new Error("不认识的运行时。");
-    const info = (await detectRuntimesCached()).find((r) => r.id === id);
-    if (!info) throw new Error("没识别到这个运行时，先点「重新识别」。");
-    if (info.status !== "ready") {
-      throw new Error(`这个运行时现在起不来：${info.note ?? "路径失效"}。`);
-    }
-    settings.updateAppSettings({
-      runtime: { activeId: info.id, prefs: settings.getAppSettings().runtime?.prefs },
-    });
-    return runtimeState();
-  });
-
-  /**
-   * 对话区底部那两颗选择器：模型 + 权限范围。
-   * 只改**已应用**这个运行时的偏好，别的运行时那份原样留着（换回去还在）。
-   */
-  ipcMain.handle(
-    "runtime:prefs",
-    (_e, patch: { model?: string | null; permission?: RuntimePermissionId }): RuntimeState => {
-      const cur = settings.getAppSettings().runtime;
-      if (!cur?.activeId) throw new Error("还没应用运行时。");
-      const id = cur.activeId;
-      const prev = normalizePrefs(cur.prefs?.[id]);
-      const next: RuntimePrefs = normalizePrefs({
-        model: "model" in (patch ?? {}) ? (patch.model ?? null) : prev.model,
-        permission: patch?.permission ?? prev.permission,
-      });
-      settings.updateAppSettings({
-        runtime: { activeId: id, prefs: { ...(cur.prefs ?? {}), [id]: next } },
-      });
-      return runtimeState();
-    }
-  );
-
-  /**
-   * 模型清单：**现读 CLI 自己的配置**（codex 的目录文件 / claude 的 modelPicker），
-   * 不在本地存账本 —— 账本是事实的副本，换网关当天就过期了。
-   */
-  ipcMain.handle(
-    "runtime:models",
-    async (_e, id?: string, force?: boolean): Promise<RuntimeModelList> => {
-      const active = settings.getAppSettings().runtime?.activeId ?? null;
-      const target = (id ?? active) as RuntimeId | null;
-      if (!target || !RUNTIME_IDS.includes(target)) throw new Error("还没应用运行时。");
-      return modelsFor(target, force === true);
-    }
-  );
-
-  /** 打开技能目录（没有就建出来，用户往里丢 `技能名/SKILL.md` 即可） */
-  ipcMain.handle("runtime:openSkillsDir", async (): Promise<void> => {
-    const err = await shell.openPath(runtimeSkillsDir());
-    if (err) throw new Error(err);
-  });
-
-  /** 对话区：把这一轮对话交给已应用的运行时，跑完回一条话（可能带一张建好的任务卡） */
-  ipcMain.handle("runtime:chat", async (_e, req: { messages: RuntimeChatMessage[] }) =>
-    chatWithRuntime(req.messages ?? [])
-  );
 
 }

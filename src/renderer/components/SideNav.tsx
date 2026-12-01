@@ -27,7 +27,7 @@ export type TabKey =
   | "asr"
   | "settings"
   | "about";
-export type SettingsPageKey = "subtitle" | "voices" | "clone" | "ai" | "runtime" | "plugins" | "general";
+export type SettingsPageKey = "subtitle" | "voices" | "clone" | "ai" | "plugins" | "general";
 /** 视频生成的子页面：图文解说 / 两人对话（各自独立一页，共用一套生成逻辑） */
 export type VideoPageKey = "narration" | "dialogue";
 
@@ -120,13 +120,6 @@ const icons: Record<string, ReactNode> = {
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
       <path d="M6.5 2.5 7.6 5.9 11 7 7.6 8.1 6.5 11.5 5.4 8.1 2 7l3.4-1.1z" {...stroke} strokeLinejoin="round" />
       <path d="M11.8 9.2l.7 2.1 2.1.7-2.1.7-.7 2.1-.7-2.1-2.1-.7 2.1-.7z" fill="currentColor" stroke="none" />
-    </svg>
-  ),
-  runtime: (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <rect x="1.8" y="2.6" width="12.4" height="10.8" rx="2" {...stroke} />
-      <path d="M4.4 6.2 6.3 8l-1.9 1.8" {...stroke} strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M8.4 9.8h3.2" {...stroke} strokeLinecap="round" />
     </svg>
   ),
   plugins: (

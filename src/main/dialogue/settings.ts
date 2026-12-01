@@ -24,7 +24,6 @@ import {
   DEFAULT_VOICE_NARRATOR,
 } from "../../shared/settings-defaults";
 import { ALL_PLUGIN_KEYS, isPluginKey } from "../../shared/plugins";
-import { normalizePrefs, type RuntimeId, type RuntimePrefs } from "../../shared/runtime-types";
 
 const DEFAULT_SETTINGS: DialogueSettings = {
   ...DEFAULT_AI,
@@ -170,22 +169,6 @@ export function isAutoSubmitImageEnabled(): boolean {
   return true;
 }
 
-/**
- * 运行时偏好表（每个运行时各一份模型/权限）：只留认得的运行时 + 合法字段。
- * 手改配置文件写坏了也不至于让对话区崩掉——认不出的值一律回到默认。
- */
-function normalizeRuntimePrefs(
-  raw: Partial<Record<string, Partial<RuntimePrefs>>> | undefined
-): Partial<Record<RuntimeId, RuntimePrefs>> | null {
-  if (!raw || typeof raw !== "object") return null;
-  const out: Partial<Record<RuntimeId, RuntimePrefs>> = {};
-  for (const id of ["codex", "claude", "gemini"] as RuntimeId[]) {
-    const one = raw[id];
-    if (one && typeof one === "object") out[id] = normalizePrefs(one);
-  }
-  return Object.keys(out).length ? out : null;
-}
-
 export function updateAppSettings(patch: Partial<AppSettings>): AppSettings {
   if (!cached) cached = loadFile();
   const nextApp: Record<string, unknown> = { ...(cached.app ?? {}) };
@@ -245,6 +228,13 @@ export function updateAppSettings(patch: Partial<AppSettings>): AppSettings {
     nextApp.imageProvider = patch.imageProvider === "modelscope" ? "modelscope" : "doubao";
   }
   /*
+   * 国内镜像：默认开（未设置 = 开），必须**显式落盘** true/false，
+   * 否则用户关掉的开关重启后会自己弹回开启状态。
+   */
+  if ("githubMirror" in patch) {
+    nextApp.githubMirror = patch.githubMirror === true;
+  }
+  /*
    * ModelScope 配置：三项都可空。
    * 全空就把整个键删掉（别留一个空对象在配置里），有值才存，顺带 trim。
    */
@@ -259,24 +249,6 @@ export function updateAppSettings(patch: Partial<AppSettings>): AppSettings {
     if (size) next.size = size;
     if (Object.keys(next).length) nextApp.modelscopeImage = next;
     else delete nextApp.modelscopeImage;
-  }
-  /*
-   * 集成运行时（设置 → 运行时）：**只存一个 id**，应用新的就覆盖旧的。
-   * 传空/null = 取消应用 —— 界面只在"已应用的那个已经从本机卸载了"时才给这个口子，
-   * 正常切换不需要先取消（切新的即等于取消旧的）。
-   */
-  if ("runtime" in patch) {
-    const id = patch.runtime?.activeId;
-    if (id === "codex" || id === "claude" || id === "gemini") {
-      // 偏好按运行时分开存；没传就沿用文件里已有的那份（换运行时不该丢上一个人的设置）
-      const prevPrefs = (nextApp.runtime ?? {}) as {
-        prefs?: Partial<Record<RuntimeId, Partial<RuntimePrefs>>>;
-      };
-      const prefs = normalizeRuntimePrefs(patch.runtime?.prefs ?? prevPrefs.prefs);
-      nextApp.runtime = prefs ? { activeId: id, prefs } : { activeId: id };
-    } else {
-      delete nextApp.runtime;
-    }
   }
   // 豆包生图当日用量（日期 + 张数），跨天归零由 doubao-quota 负责
   if (patch.doubaoGenDaily) {

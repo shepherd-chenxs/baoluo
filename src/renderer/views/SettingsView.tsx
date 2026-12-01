@@ -7,7 +7,6 @@ import AiPage from "./settings/AiPage";
 import ClonePage from "./settings/ClonePage";
 import GeneralPage from "./settings/GeneralPage";
 import PluginsPage from "./settings/PluginsPage";
-import RuntimePage from "./settings/RuntimePage";
 import SubtitlePage from "./settings/SubtitlePage";
 import VoicesPage from "./settings/VoicesPage";
 import type { PluginKey } from "../../shared/plugins";
@@ -22,14 +21,9 @@ const PAGE_META: Record<SettingsPageKey, { title: string; subtitle: string }> = 
   },
   ai: {
     title: "AI 服务",
-    subtitle: "没接运行时才用这里的文本模型兜底；生图引擎在「插件」里",
+    subtitle: "写文案、写分镜用的文本模型；生图引擎在「插件」里",
   },
   plugins: { title: "插件", subtitle: "按需安装功能模块，装了才会出现在导航和工作台「＋」菜单里" },
-  runtime: {
-    title: "运行时",
-    subtitle:
-      "识别本机装好的智能体 CLI（Codex / Claude Code / Gemini），应用其中一个接管对话区，也负责写分镜/文案；同一时间只允许一个。",
-  },
   general: { title: "通用设置", subtitle: "视频输出等全局配置" },
 };
 
@@ -97,7 +91,6 @@ export default function SettingsView({
       {page === "voices" && <VoicesPage />}
       {page === "clone" && <ClonePage />}
       {page === "ai" && <AiPage />}
-      {page === "runtime" && <RuntimePage />}
       {page === "plugins" && (
         <PluginsPage
           onChanged={onPluginsChanged}

@@ -44,8 +44,6 @@
     "test:doubao-migrate": "node scripts/test-doubao-migrate-runner.cjs",
     "test:datadir": "electron scripts/test-data-dir.cjs",
     "test:agent": "node scripts/test-agent-router.cjs",
-    "test:runtime": "node scripts/test-runtime-detect.cjs",
-    "test:llm": "electron scripts/test-llm-runtime.cjs",
     "test:agent-runner": "electron scripts/test-agent-runner.cjs",
     "test": "node scripts/test-parser.cjs && node scripts/test-agent-router.cjs && node scripts/test-genie-install-env.cjs && node scripts/test-genie-background.cjs && node scripts/test-headless-mcp.cjs",
     "test:doubao-gen": "electron scripts/test-doubao-generate.cjs",

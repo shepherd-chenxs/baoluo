@@ -3,7 +3,6 @@
  * 主进程 IPC contract 与 renderer 通过这套类型对齐。
  */
 import type { ImageProviderKey } from "./image-providers";
-import type { RuntimeId, RuntimePrefs } from "./runtime-types";
 
 /** 素材捕手支持的视频平台 */
 export type MediaPlatform =
@@ -212,20 +211,12 @@ export interface AppSettings {
    */
   knownPlugins?: string[];
   /**
-   * 集成运行时（设置 → 运行时）。
+   * 检查更新 / 下载安装包时是否走 GitHub 国内加速镜像（ghfast / gh-proxy / ghproxy）。
    *
-   * **同一时间只有一个**：`activeId` 存的就是那个已被应用的运行时，
-   * 应用新的会直接覆盖旧的（界面因此没有"取消应用"这一步，和"默认模板"一个道理）。
-   * 没设置 = 没应用，对话区继续走本地规则链路。
+   * **未设置 = 开**：国内直连 GitHub 经常不通，默认走镜像；关掉后只直连，
+   * 适合海外网络或镜像不可用时。
    */
-  runtime?: {
-    activeId: RuntimeId;
-    /**
-     * 每个运行时各记一份"模型 + 权限范围"：换到别的运行时再换回来，
-     * 还是上次挑的那个（不记的话每次切都要重选一遍）。
-     */
-    prefs?: Partial<Record<RuntimeId, Partial<RuntimePrefs>>>;
-  };
+  githubMirror?: boolean;
 }
 
 /** ModelScope API-Inference 生图配置 */

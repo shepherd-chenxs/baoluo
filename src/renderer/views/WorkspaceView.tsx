@@ -7,21 +7,9 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import type { AgentApi, ConversationApi, RecordsApi, RuntimeApi } from "../../preload";
+import type { AgentApi, ConversationApi, RecordsApi } from "../../preload";
 import type { AgentParam, AgentStep, AgentTask } from "../../shared/agent-types";
 import type { ConversationMessage, ConversationSummary } from "../../shared/conversation-types";
-import type {
-  RuntimeChatMessage,
-  RuntimeId,
-  RuntimeModelList,
-  RuntimePermissionId,
-} from "../../shared/runtime-types";
-import {
-  DEFAULT_RUNTIME_PREFS,
-  RUNTIME_LABELS,
-  RUNTIME_PERMISSIONS,
-  permissionOf,
-} from "../../shared/runtime-types";
 import type { HotItem, HotSource } from "../../shared/storyboard-types";
 import type { TemplateConfig } from "../../shared/dialogue-types";
 import type { WorkRecordSummary } from "../../shared/record-types";
@@ -53,8 +41,6 @@ declare global {
     agent: AgentApi;
     /** 会话：左栏那一列（一件事一条，一次对话的全过程） */
     conv: ConversationApi;
-    /** 集成运行时：只用来"交给它执行"，切换在设置页，这儿不提供口子 */
-    runtime: RuntimeApi;
     /** 对话模板库：卡片上「用模板」从这里读 */
     records: RecordsApi;
   }
@@ -85,33 +71,6 @@ function errText(e: unknown): string {
 }
 
 /**
- * 运行时没接上要说的话。
- *
- * 这一轮**不建卡、不跑**：写分镜、写脚本、出画面提示词全靠运行时，
- * 没有它本地流程跑到生图那步只会失败，白等几分钟再报一个更绕的错。
- * 所以当场说清三件事就停住——为什么没开工、去修哪儿、修好了怎么办。
- */
-function runtimeDownHint(e: unknown): string {
-  // 主进程那句自带句号，塞进括号里会变成「…换一个。）」，先剥掉
-  const why = errText(e).replace(/[。.]$/, "");
-  // 这几句本身就是完整的结论，不必再把人话嵌进括号里重复一遍
-  if (/还没应用运行时/.test(why)) {
-    return "还没应用运行时，这一轮没开工。去「设置 → 运行时」选一个（Codex 或 Claude 都行），弄好后把这句再发一遍。";
-  }
-  if (/起不来|重新识别/.test(why)) {
-    return "应用的那个运行时在这台机器上起不来。这一轮没开工——去「设置 → 运行时」重新识别或换一个，弄好后把这句再发一遍。";
-  }
-  if (/没回话/.test(why)) {
-    return `运行时没回话（${why}）。这一轮没开工——它可能还在排队或网络不通，过会儿把这句再发一遍。`;
-  }
-  // CLI 有时只吐一个数字（重试次数 / 退出码），摊给用户看等于没说
-  if (!why || /^\d+$/.test(why)) {
-    return `运行时中途断了${why ? `（错误码 ${why}）` : ""}。这一轮没开工——把这句话再发一遍通常就好；老这样就去「设置 → 运行时」换一个。`;
-  }
-  return `运行时没接上（${why}）。这一轮没开工——去「设置 → 运行时」看一眼（重开一次或换一个），弄好后把这句再发一遍。`;
-}
-
-/**
  * 托管跑片要说给用户的那句话（对话区那条会原地改写的气泡）。
  *
  * 放组件外：阶段文案跟界面无关，集中在一处好改；也免得 effect 里挂一串三目。
@@ -131,8 +90,8 @@ function pipelineReport(btn: PipelineButtonState): string | null {
   if (btn.status === "done") return "成片好了，在右边 ③ 里预览。";
   // 失败：IPC 那层会把主进程的错包成 "Error invoking remote method 'x': Error: …"，先剥掉
   const why = errText(btn.message ?? "未知原因");
-  const tip = /运行时|写文案|API Key|AI 服务/.test(why)
-    ? "（去「设置 → 运行时」应用一个运行时；或去「设置 → AI 服务」填 Key。弄好把主题再发一遍）"
+  const tip = /写文案|API Key|AI 服务/.test(why)
+    ? "（去「设置 → AI 服务」选一家填个 Key。弄好把主题再发一遍）"
     : /登录|扫码|doubao/i.test(why)
       ? "（豆包登录窗已经打开，扫码登录后把主题再发一遍）"
       : "";
@@ -322,17 +281,6 @@ export default function WorkspaceView({
         if (!alive) return;
         setInstalledPlugins(effectiveInstalledPlugins(s.installedPlugins, s.knownPlugins));
         setTplEnabled(!!s.templatesEnabled);
-        const rt = s.runtime?.activeId ?? null;
-        // 换了运行时：上一段的对话记录不能带给新的那个（口径可能完全不同）
-        const changed = rt !== runtimeRef.current;
-        if (changed) chatLogRef.current = [];
-        runtimeRef.current = rt;
-        setRuntimeName(rt ? RUNTIME_LABELS[rt] : null);
-        const prefs = rt ? s.runtime?.prefs?.[rt] : null;
-        setRuntimePerm(prefs?.permission ?? DEFAULT_RUNTIME_PREFS.permission);
-        setRuntimeModel(prefs?.model ?? null);
-        // 换了运行时，模型清单也要重读（每家的清单来源不一样）
-        if (changed) setModelList(null);
       })
       .catch(() => {});
     return () => {
@@ -361,33 +309,6 @@ export default function WorkspaceView({
   const [attachments, setAttachments] = useState<string[]>([]);
   const [attachUrls, setAttachUrls] = useState<Record<string, string>>({});
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
-  /**
-   * 已应用的运行时（设置 → 运行时 里定的，这里只读）。
-   * 有它 = 对话区的指令交给它听懂并规划；null = 走本地规则链路。
-   * 对话区**不做切换**：换运行时回设置页，免得同一句话在两处口径不一。
-   */
-  const [runtimeName, setRuntimeName] = useState<string | null>(null);
-  const runtimeRef = useRef<RuntimeId | null>(null);
-  /**
-   * 输入框底下那两颗选择器：权限范围（左）+ 模型（右）。
-   * 只对**已应用**的运行时生效，值按运行时各存一份（换回来还是上次那个）。
-   */
-  const [runtimePerm, setRuntimePerm] = useState<RuntimePermissionId>(DEFAULT_RUNTIME_PREFS.permission);
-  const [runtimeModel, setRuntimeModel] = useState<string | null>(null);
-  /**
-   * 模型清单：**不写死**，点开菜单时读一次 CLI 自己的配置
-   * （codex 的模型目录 / Claude Code 的 modelPicker），读不到就只留默认 + 手工填。
-   */
-  const [modelList, setModelList] = useState<RuntimeModelList | null>(null);
-  const [modelLoading, setModelLoading] = useState(false);
-  /** 哪颗选择器展开了：权限 / 模型；null = 都收着 */
-  const [pickOpen, setPickOpen] = useState<"perm" | "model" | null>(null);
-  /** 模型菜单里"自定义"那一行正在输入的内容 */
-  const [modelDraft, setModelDraft] = useState("");
-  /** 运行时的对话记录：CLI 没有记忆，每轮把最近几条一起带过去 */
-  const chatLogRef = useRef<RuntimeChatMessage[]>([]);
-  /** 运行时正在跑（最长三分半，得让用户看见"它在想"，不然像卡死） */
-  const [runtimeThinking, setRuntimeThinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -734,8 +655,6 @@ export default function WorkspaceView({
       setConvMessages(conv.messages);
       // 临时播报属于上一轮，别串到这条会话里
       setBubbles([]);
-      // 换会话：上一件事的上下文不能喂给运行时
-      chatLogRef.current = [];
       const lastTaskId = conv.taskIds.length ? conv.taskIds[conv.taskIds.length - 1] : null;
       if (lastTaskId) {
         const t = await window.agent.get(lastTaskId);
@@ -764,7 +683,6 @@ export default function WorkspaceView({
     activeConvIdRef.current = null;
     setConvMessages([]);
     setBubbles([]);
-    chatLogRef.current = [];
     setActiveId(null);
     if (!panelOpen) onTogglePanel?.();
   }
@@ -1005,62 +923,6 @@ export default function WorkspaceView({
     } else {
       setBubbles((prev) => [...prev, { role: "user", text: shown, images: bubble?.images }]);
     }
-    /*
-     * 已应用运行时（设置 → 运行时）：这句先交给它 —— 听懂、聊清楚、给出计划，
-     * 有计划就按宝螺现有的流程建卡并开跑。它起不来就停在这儿，不往本地链路落（见下面 catch）。
-     *
-     * 附图 / 热点建卡不走这条：图它看不见，热点卡有既定的分镜链路。
-     */
-    const rt = runtimeRef.current;
-    if (rt && !hot && !bubble?.images?.length) {
-      const history: RuntimeChatMessage[] = [
-        ...chatLogRef.current,
-        { role: "user", text: instruction },
-      ];
-      setRuntimeThinking(true);
-      try {
-        const reply = await window.runtime.chat(history);
-        chatLogRef.current = [
-          ...history,
-          { role: "assistant" as const, text: reply.text },
-        ].slice(-16);
-        // 回复进会话（有卡就一并挂上，界面上它是这条消息的结果块）
-        if (convId) {
-          await pushMessage(convId, {
-            role: "assistant",
-            text: reply.text,
-            taskId: reply.task?.id,
-          });
-        } else {
-          setBubbles((prev) => [...prev, { role: "bot", text: reply.text }]);
-        }
-        if (reply.task) {
-          applyTask(reply.task);
-          setActiveId(reply.task.id);
-          if (convId) {
-            await window.conv.bindTask({ convId, taskId: reply.task.id });
-            void refreshConvs();
-          }
-          if (!panelOpen) onTogglePanel?.();
-          await autoRun(reply.task);
-        }
-        return;
-      } catch (e: unknown) {
-        /*
-         * 起不来 / 超时 / 报错：**就停在这儿，不再往下面的本地流程走**。
-         * 后面写分镜、写脚本、出提示词全得靠运行时，没有它就是一张跑不动的卡，
-         * 跑到生图那步失败再报个更绕的错——不如当场说清"没开工、去修哪儿"。
-         */
-        const sorry = runtimeDownHint(e);
-        if (convId) await pushMessage(convId, { role: "assistant", text: sorry });
-        else setBubbles((prev) => [...prev, { role: "bot", text: sorry }]);
-        // 这轮没成，上下文也清掉：重发那句话就是干干净净重开一轮
-        chatLogRef.current = [];
-        return;
-      } finally {
-        setRuntimeThinking(false);
-      }
-    }
     try {
       const r = await window.agent.create(instruction, hot);
       if (r.task) {
@@ -1091,58 +953,6 @@ export default function WorkspaceView({
     }
   }
 
-  /**
-   * 权限范围：点一下就落盘，**下一轮**生效（正在跑的那轮不打断）。
-   * 先本地变色，写失败再回滚 —— 这两颗是高频操作，等 IPC 回来再变色会显得顿。
-   */
-  async function choosePermission(id: RuntimePermissionId): Promise<void> {
-    setPickOpen(null);
-    if (id === runtimePerm) return;
-    const prev = runtimePerm;
-    setRuntimePerm(id);
-    try {
-      const st = await window.runtime.setPrefs({ permission: id });
-      setRuntimePerm(st.permission);
-    } catch (e: unknown) {
-      setRuntimePerm(prev);
-      setError(errText(e));
-    }
-  }
-
-  /** 模型：null = 交回 CLI 自己配置里那个 */
-  async function chooseModel(id: string | null): Promise<void> {
-    setPickOpen(null);
-    if (id === runtimeModel) return;
-    const prev = runtimeModel;
-    setRuntimeModel(id);
-    try {
-      const st = await window.runtime.setPrefs({ model: id });
-      setRuntimeModel(st.model);
-    } catch (e: unknown) {
-      setRuntimeModel(prev);
-      setError(errText(e));
-    }
-  }
-
-  /**
-   * 读模型清单（点开菜单时读一次；「重读」跳过主进程那 30 秒缓存）。
-   * 读失败**不清空已有的** —— 上次读到的那份还能用，比空盒子强。
-   */
-  async function loadModels(force = false): Promise<void> {
-    const rt = runtimeRef.current;
-    if (!rt) return;
-    setModelLoading(true);
-    try {
-      const list = await window.runtime.models(rt, force);
-      if (runtimeRef.current !== rt) return;
-      setModelList(list);
-    } catch (e: unknown) {
-      setModelList((prev) => prev ?? { ok: false, models: [], defaultModel: null, source: "", error: errText(e) });
-    } finally {
-      setModelLoading(false);
-    }
-  }
-
   /** + 号选图：一张一张加（对话框复用 agent:chooseFile 的图片选择框） */
   async function pickImage(): Promise<void> {
     try {
@@ -1159,8 +969,6 @@ export default function WorkspaceView({
   }
 
   async function send(): Promise<void> {
-    // 运行时一轮还没回来就再发：会起两个 CLI 抢同一段对话，直接挡掉
-    if (runtimeThinking) return;
     const text = input.trim();
     if (!text && attachments.length === 0) return;
     // 有图时：气泡里回显缩略图 + 原文，指令尾部带上路径——任务卡（和后面的流程）能拿到它们；
@@ -2034,12 +1842,6 @@ export default function WorkspaceView({
               </div>
             )
           )}
-          {runtimeThinking && (
-            <div className="ws-row bot">
-              <img className="ws-chat-avatar" src={tianluAvatar} alt="田螺姑娘" />
-              <div className="ws-bubble bot ws-typing">正在想…</div>
-            </div>
-          )}
         </div>
         {hotOpen && (
           <>
@@ -2212,172 +2014,6 @@ export default function WorkspaceView({
               </div>
             </>
           )}
-          {/* 权限范围：这一轮运行时能做什么（左）；只有应用了运行时才有意义 */}
-          {runtimeName && (
-            <div className="ws-pick ws-pick-left">
-              {pickOpen === "perm" && (
-                <>
-                  <div className="ws-pick-backdrop" onClick={() => setPickOpen(null)} />
-                  <div className="ws-pick-menu" role="menu">
-                    <div className="ws-pick-title">权限范围</div>
-                    {RUNTIME_PERMISSIONS.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={p.id === runtimePerm}
-                        className={`ws-pick-item${p.id === runtimePerm ? " active" : ""}`}
-                        onClick={() => void choosePermission(p.id)}
-                      >
-                        <span className="ws-pick-check" aria-hidden>
-                          {p.id === runtimePerm ? "✓" : ""}
-                        </span>
-                        <span className="ws-pick-item-body">
-                          <span className="ws-pick-item-label">
-                            {p.label}
-                            {p.risky && <span className="ws-pick-risky">谨慎</span>}
-                          </span>
-                          <span className="ws-pick-item-hint">{p.hint}</span>
-                        </span>
-                      </button>
-                    ))}
-                    <div className="ws-pick-foot">
-                      成片永远是宝螺自己的流水线在做；这一档只决定运行时能不能替你开工。
-                    </div>
-                  </div>
-                </>
-              )}
-              <button
-                type="button"
-                className={`ws-pick-btn${pickOpen === "perm" ? " active" : ""}${
-                  runtimePerm === "full" ? " risky" : ""
-                }`}
-                title="权限范围（这一轮运行时能做什么）"
-                aria-haspopup="menu"
-                onClick={() => setPickOpen((v) => (v === "perm" ? null : "perm"))}
-              >
-                <svg className="ws-pick-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="M12 3.5 5 6v6c0 4 3 6.9 7 8.5 4-1.6 7-4.5 7-8.5V6l-7-2.5Z" />
-                  <path d="m9 12 2.2 2.2L15.5 10" />
-                </svg>
-                <span className="ws-pick-label">{permissionOf(runtimePerm).label}</span>
-                <svg className="ws-pick-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="m7 15 5-5 5 5" />
-                </svg>
-              </button>
-            </div>
-          )}
-          {/* 模型：null = 用 CLI 自己配置里那个（右） */}
-          {runtimeName && (
-            <div className="ws-pick ws-pick-right">
-              {pickOpen === "model" && (
-                <>
-                  <div className="ws-pick-backdrop" onClick={() => setPickOpen(null)} />
-                  <div className="ws-pick-menu ws-pick-menu-right" role="menu">
-                    <div className="ws-pick-title">
-                      模型
-                      <button
-                        type="button"
-                        className="ws-pick-reload"
-                        title="重新读一遍 CLI 的配置"
-                        onClick={() => void loadModels(true)}
-                      >
-                        重读
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={runtimeModel === null}
-                      className={`ws-pick-item${runtimeModel === null ? " active" : ""}`}
-                      onClick={() => void chooseModel(null)}
-                    >
-                      <span className="ws-pick-check" aria-hidden>{runtimeModel === null ? "✓" : ""}</span>
-                      <span className="ws-pick-item-body">
-                        <span className="ws-pick-item-label">默认模型</span>
-                        <span className="ws-pick-item-hint">
-                          {modelList?.defaultModel
-                            ? `CLI 配置里那个：${modelList.defaultModel}`
-                            : "用 CLI 配置文件里那个，不额外指定"}
-                        </span>
-                      </span>
-                    </button>
-                    {/* 清单是现读的：读的过程中给个"在读"，读不到说清为什么，别给个空盒子 */}
-                    {modelLoading && <div className="ws-pick-note">正在读运行时的模型配置…</div>}
-                    {!modelLoading &&
-                      (modelList?.models ?? []).map((m) => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          role="menuitemradio"
-                          aria-checked={runtimeModel === m.id}
-                          className={`ws-pick-item${runtimeModel === m.id ? " active" : ""}`}
-                          title={m.id}
-                          onClick={() => void chooseModel(m.id)}
-                        >
-                          <span className="ws-pick-check" aria-hidden>{runtimeModel === m.id ? "✓" : ""}</span>
-                          <span className="ws-pick-item-body">
-                            <span className="ws-pick-item-label">{m.label}</span>
-                            {m.hint && <span className="ws-pick-item-hint">{m.hint}</span>}
-                          </span>
-                        </button>
-                      ))}
-                    {!modelLoading && modelList?.error && (
-                      <div className="ws-pick-note warn">{modelList.error}</div>
-                    )}
-                    <div className="ws-pick-custom">
-                      <input
-                        value={modelDraft}
-                        placeholder="其他模型名…"
-                        onChange={(e) => setModelDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" && modelDraft.trim()) {
-                            e.preventDefault();
-                            void chooseModel(modelDraft.trim());
-                          }
-                        }}
-                      />
-                      <button
-                        type="button"
-                        disabled={!modelDraft.trim()}
-                        onClick={() => void chooseModel(modelDraft.trim())}
-                      >
-                        用
-                      </button>
-                    </div>
-                    <div className="ws-pick-foot">
-                      {modelList?.source ? `清单来自 ${modelList.source}` : "模型名会原样传给 CLI（--model）"}
-                      ，写错会报"模型不存在"，那一轮就不开工了。
-                    </div>
-                  </div>
-                </>
-              )}
-              <button
-                type="button"
-                className={`ws-pick-btn${pickOpen === "model" ? " active" : ""}`}
-                title={runtimeModel ? `模型：${runtimeModel}` : "模型（这一轮用哪个）"}
-                aria-haspopup="menu"
-                onClick={() => {
-                  setModelDraft(runtimeModel ?? "");
-                  if (pickOpen !== "model") void loadModels();
-                  setPickOpen((v) => (v === "model" ? null : "model"));
-                }}
-              >
-                <svg className="ws-pick-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <rect x="6.5" y="6.5" width="11" height="11" rx="2.5" />
-                  <path d="M10 3.5v2M14 3.5v2M10 18.5v2M14 18.5v2M3.5 10h2M3.5 14h2M18.5 10h2M18.5 14h2" />
-                </svg>
-                <span className="ws-pick-label">
-                  {runtimeModel
-                    ? (modelList?.models.find((m) => m.id === runtimeModel)?.label ?? runtimeModel)
-                    : "默认模型"}
-                </span>
-                <svg className="ws-pick-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="m7 15 5-5 5 5" />
-                </svg>
-              </button>
-            </div>
-          )}
           <button
             type="button"
             className={`ws-attach-add${plusOpen || hotOpen ? " active" : ""}`}
@@ -2404,7 +2040,7 @@ export default function WorkspaceView({
           <button
             className="ws-send"
             onClick={() => void send()}
-            disabled={!input.trim() || runtimeThinking}
+            disabled={!input.trim()}
             aria-label="发送"
             title="发送（Enter）"
           >

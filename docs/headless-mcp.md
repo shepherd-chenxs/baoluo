@@ -66,7 +66,7 @@ Electron。所以服务保持完整 Electron，桥用纯 node 做 stdio——班
 | baoluo_parse_link | 分享文本 → 标题/作者/时长/播放地址（抖音/快手/B站/小红书） | 同步，秒级 |
 | baoluo_download | 下载无水印原片 | 后台作业 |
 | baoluo_transcribe | 本地 Whisper 转录 → transcript.txt | 后台作业 |
-| baoluo_write_script | DeepSeek（或 CLI 运行时）写双人对话脚本 → script.txt | 后台作业 |
+| baoluo_write_script | DeepSeek 写双人对话脚本 → script.txt | 后台作业 |
 | baoluo_tts | 文本 → mp3/wav（在线音色或 `clone:<id>` 本地克隆；不传音色用宝螺默认） | 后台作业 |
 | baoluo_compose_dialogue | 脚本+双角色图+双音色 → mp4（逐句配音/拼画面/字幕） | 后台作业 |
 | baoluo_sniff | 爆款拆解 → 爆款拆解.txt | 后台作业 |

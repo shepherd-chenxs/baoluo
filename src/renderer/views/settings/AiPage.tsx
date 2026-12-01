@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import type { DialogueApi, LlmApi, SettingsApi } from "../../../preload";
+import type { DialogueApi, SettingsApi } from "../../../preload";
 import type { DialogueSettings } from "../../../shared/dialogue-types";
-import type { LlmRoute } from "../../../shared/llm-types";
 import { DEFAULT_AI } from "../../../shared/settings-defaults";
 import { AI_PROVIDERS, DEFAULT_PROVIDER_KEY, LOCAL_GATEWAY_HINT_KEY } from "../../../shared/ai-providers";
 import SaveResetRow from "./SaveResetRow";
@@ -11,7 +10,6 @@ declare global {
   interface Window {
     dialogue: DialogueApi;
     settings: SettingsApi;
-    llm: LlmApi;
   }
 }
 
@@ -31,23 +29,6 @@ export default function AiPage() {
   const [listing, setListing] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testOk, setTestOk] = useState<string | null>(null);
-  /** 文本生成现在走哪条路：应用了运行时就用它，这一页只是兜底 */
-  const [route, setRoute] = useState<LlmRoute | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    window.llm
-      .route()
-      .then((r) => {
-        if (alive) setRoute(r);
-      })
-      .catch(() => {
-        /* 读不到就当没有运行时 */
-      });
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   useEffect(() => {
     (async () => {
@@ -161,14 +142,6 @@ export default function AiPage() {
     <>
       <div className="card-pad">
         <div className="panel-title">AI 服务</div>
-
-        {/* 应用了运行时就不再走这里：明说一句，免得用户以为还得再买一份 Key */}
-        {route?.source === "runtime" && (
-          <div className="hint">
-            写文案、写分镜已经交给「{route.label}」了（要换去「设置 → 运行时」）。
-            这一页只在没接运行时的时候兜底，Key 可以先不填。
-          </div>
-        )}
 
         {/* 服务商预设：点一下自动填好地址和默认模型，key 仍要自己填（本地的除外）。
             「自定义」入口已去掉（不支持自定义服务），但内部仍认 custom 状态：

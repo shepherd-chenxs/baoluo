@@ -85,7 +85,7 @@ export function getToolDefs(): ToolDef[] {
     },
     {
       name: "baoluo_write_script",
-      description: "用宝螺配置的大模型（DeepSeek 或 CLI 运行时）把主题/文案写成双人对话脚本。提交后台作业，返回 jobId。",
+      description: "用宝螺配置的大模型（「设置 → AI 服务」里那套接口）把主题/文案写成双人对话脚本。提交后台作业，返回 jobId。",
       inputSchema: obj(
         {
           topic: s("主题"),

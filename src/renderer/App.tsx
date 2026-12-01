@@ -42,7 +42,6 @@ const SETTINGS_PAGES: Array<{ key: SettingsPageKey; label: string }> = [
   { key: "subtitle", label: "字幕设置" },
   { key: "voices", label: "音色设置" },
   { key: "clone", label: "声音克隆" },
-  { key: "runtime", label: "运行时" },
   { key: "ai", label: "AI 服务" },
   { key: "plugins", label: "插件" },
 ];

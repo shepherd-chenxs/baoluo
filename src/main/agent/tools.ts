@@ -376,7 +376,7 @@ const writeStoryboardTool: AgentToolSpec = {
   async run(ctx, step) {
     const topic = param(step, "topic") || ctx.state.meta?.title || ctx.state.transcript?.slice(0, 40) || "";
     if (!topic) throw new Error("给个主题或热点，我才知道要写什么。");
-    // 模型从哪来（运行时 / AI 服务）由 llm 决定；这里不再前置拦 API Key
+    // 模型从哪来由 llm 决定（「设置 → AI 服务」）；这里不再前置拦 API Key
     const resolution = (param(step, "resolution") || "portrait") as VideoResolution;
     ctx.emit({ message: "AI 正在写分镜与画面提示词…" });
     const draft = await generateAiDraft(

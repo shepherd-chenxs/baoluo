@@ -1,8 +1,7 @@
 /**
  * AI 分镜生成：给定热点/主题 → 标题 + 钩子 + 统一风格 + 镜头列表。
  *
- * 模型走 `llm`（应用了运行时就用 CLI，否则退回「设置 → AI 服务」），
- * 这一层只负责提示词、JSON 收口和失败重试。
+ * 模型走 `llm`（「设置 → AI 服务」那套接口），这一层只负责提示词、JSON 收口和失败重试。
  */
 import { parseAiJson } from "../ai-json";
 import type {
@@ -11,19 +10,13 @@ import type {
 } from "../../shared/storyboard-types";
 import type { VideoResolution } from "../../shared/dialogue-types";
 import { VIRAL_TRIGGERS } from "../../shared/viral-triggers";
-import { llmComplete, llmRoute } from "../llm";
+import { llmComplete } from "../llm";
 
 export type AiPhase = "thinking" | "writing" | "done" | "error";
 export type OnAiPhase = (phase: AiPhase, message: string) => void;
 
-/** 运行时慢起来是真慢（排队 + 长 JSON），给足 4 分钟 */
+/** 长 JSON 慢起来是真慢（排队 + 生成），给足 4 分钟 */
 const REQUEST_TIMEOUT_MS = 240_000;
-
-/** 报错/提示里怎么说"是谁在写" */
-function who(): string {
-  const route = llmRoute();
-  return route.source === "runtime" ? route.label : "AI";
-}
 
 function aspectText(resolution?: VideoResolution): string {
   return resolution === "landscape" ? "横屏 16:9" : "竖屏 9:16";
@@ -120,7 +113,7 @@ ${methodLine}
 目标时长：${duration} 秒，请据此安排镜头数。`;
 }
 
-/** 发送一次生成请求并返回原始文本（运行时 / AI 服务由 llm 决定） */
+/** 发送一次生成请求并返回原始文本（传输由 llm 收口） */
 async function chatOnce(
   userPrompt: string,
   focus: "full" | "shot",
@@ -160,9 +153,9 @@ export async function generateAiDraft(
   onPhase?: OnAiPhase,
   signal?: AbortSignal
 ): Promise<AiStoryboardDraft> {
-  onPhase?.("thinking", `${who()} 正在理解热点与选题方向…`);
+  onPhase?.("thinking", "AI 正在理解热点与选题方向…");
   const userPrompt = buildUserPrompt(req);
-  onPhase?.("writing", `${who()} 正在撰写旁白与画面提示词…`);
+  onPhase?.("writing", "AI 正在撰写旁白与画面提示词…");
 
   let lastParseError: Error | null = null;
   for (let attempt = 0; attempt < 2; attempt++) {

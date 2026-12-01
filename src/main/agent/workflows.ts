@@ -470,15 +470,3 @@ export async function createTaskSmart(instruction: string, hot?: HotItem | null)
   const parse = await parseInstructionSmart(instruction);
   return taskFromParse(instruction, parse, hot);
 }
-
-/**
- * 运行时（设置 → 运行时）给出的计划 → 任务卡。
- *
- * 计划本身已经过 `resultForIntent` 校验（缺输入会返回 unknown），所以这里不再兜底：
- * 走到这一步就该建出卡来，建不出来说明上游传了脏数据，直接报错更利于排查。
- */
-export function createTaskFromPlan(instruction: string, parse: AgentParseResult): AgentTask {
-  const { task } = taskFromParse(instruction, parse, null);
-  if (!task) throw new Error("这条计划没法定成任务卡（意图未知）。");
-  return task;
-}

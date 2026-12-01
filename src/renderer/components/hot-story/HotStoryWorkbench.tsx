@@ -55,7 +55,7 @@ declare global {
     settings: SettingsApi;
     doubao: DoubaoApi;
     image: ImageApi;
-    /** 文案/分镜由谁写（运行时优先） */
+    /** 文案/分镜由哪个模型写 */
     llm: LlmApi;
   }
 }
@@ -397,7 +397,7 @@ export default function HotStoryWorkbench({
             if (alive) setImageEngine(info);
           })
           .catch(() => {});
-        // 文案/分镜由谁写：应用了运行时就是 CLI，没接才是「AI 服务」的 Key
+        // 文案/分镜由谁写：读「AI 服务」那套配置里的模型名
         void window.llm
           .route()
           .then((r) => {
@@ -1700,7 +1700,7 @@ export default function HotStoryWorkbench({
                 : "出好分镜后，这里逐镜改文案、生图"}
             {/* 让用户一眼看到现在用的是哪个引擎（切了设置不用猜） */}
             {imageEngine ? ` · 生图引擎：${imageEngine.label}` : ""}
-            {/* 文案/分镜的模型来源：应用了运行时就是它，不用再去填 API Key */}
+            {/* 文案/分镜的模型来源：让用户一眼看到现在用的是哪个模型 */}
             {llmRoute && llmRoute.source !== "none" ? ` · 分镜：${llmRoute.label}` : ""}
           </span>
         </div>

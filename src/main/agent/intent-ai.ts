@@ -11,7 +11,7 @@ import { parseAiJson } from "../ai-json";
 import { llmComplete, llmRoute } from "../llm";
 import type { AgentIntent } from "../../shared/agent-types";
 
-/** 分类是小事：等久了不如直接退回规则结果（运行时冷启动会慢一点，给到 45 秒） */
+/** 分类是小事：等久了不如直接退回规则结果（接口慢的时候给到 45 秒） */
 const REQUEST_TIMEOUT_MS = 45_000;
 
 /** 模型能选的意图（unknown 也算一种答案：模型明确说"我也没听懂"） */
