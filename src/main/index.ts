@@ -135,7 +135,8 @@ function createWindow() {
     // 右上角那三个按钮仍由系统绘制，于是就能和菜单并排一行。
     titleBarStyle: "hidden",
     titleBarOverlay: {
-      color: "#ffffff",
+      // 跟渲染层顶栏（.topnav）同色，否则右上角系统按钮那块会露出一条白底
+      color: "#f2f3f5",
       symbolColor: "#3a3a3c",
       height: TOPBAR_HEIGHT,
     },

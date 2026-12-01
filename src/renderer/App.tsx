@@ -87,7 +87,12 @@ export default function App() {
   const [doubaoOpen, setDoubaoOpen] = useState(false);
 
   /** 有新版本时在顶栏版本号右侧露出更新按钮；确认、下载进度都在这个组件里 */
-  const { button: updateButton, dialog: updateDialog } = useUpdateNotice();
+  const {
+    button: updateButton,
+    dialog: updateDialog,
+    checkNow: checkUpdateNow,
+    openUpdate,
+  } = useUpdateNotice();
 
   // 持久化：刷新/重开后还在上次的 tab
   useEffect(() => {
@@ -452,7 +457,11 @@ export default function App() {
             />
           </KeepAlive>
           <KeepAlive active={tab === "about"}>
-            <AboutView nav={settingsNav} />
+            <AboutView
+              nav={settingsNav}
+              onCheckUpdate={checkUpdateNow}
+              onOpenUpdate={openUpdate}
+            />
           </KeepAlive>
         </KeepAlive>
       </main>

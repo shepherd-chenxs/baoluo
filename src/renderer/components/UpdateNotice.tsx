@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { UpdateApi } from "../../preload";
 import type { UpdateInfo, UpdateProgress } from "../../shared/update-types";
 
@@ -20,7 +20,14 @@ function formatMb(bytes: number): string {
  * 只在启动时查一次（主进程按 GitHub Releases 比较版本），查不到 / 已是最新
  * 就什么都不显示——不要拿更新提示打扰正常使用。
  */
-export function useUpdateNotice(): { button: ReactNode; dialog: ReactNode } {
+export function useUpdateNotice(): {
+  button: ReactNode;
+  dialog: ReactNode;
+  /** 手动检查（绕过缓存），「关于」页用；发现新版本会同步顶栏按钮 */
+  checkNow: () => Promise<UpdateInfo>;
+  /** 用检查结果直接打开确认框 */
+  openUpdate: (info: UpdateInfo) => void;
+} {
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [open, setOpen] = useState(false);
   const [phase, setPhase] = useState<Phase>("confirm");
@@ -44,6 +51,23 @@ export function useUpdateNotice(): { button: ReactNode; dialog: ReactNode } {
   }, []);
 
   useEffect(() => window.update.onProgress(setProgress), []);
+
+  /** 手动检查：跳过主进程缓存，拿到的结果同时喂给顶栏按钮 */
+  const checkNow = useCallback(async (): Promise<UpdateInfo> => {
+    const r = await window.update.check(true);
+    if (r.hasUpdate) setInfo(r);
+    return r;
+  }, []);
+
+  /** 用检查结果直接打开确认框（「关于」页发现新版本后的「立即更新」） */
+  const openUpdate = useCallback((next: UpdateInfo) => {
+    setInfo(next);
+    setPhase("confirm");
+    setProgress(null);
+    setMessage("");
+    setDevDone(false);
+    setOpen(true);
+  }, []);
 
   function openDialog() {
     if (phase === "downloading") return;
@@ -164,5 +188,5 @@ export function useUpdateNotice(): { button: ReactNode; dialog: ReactNode } {
       </div>
     ) : null;
 
-  return { button, dialog };
+  return { button, dialog, checkNow, openUpdate };
 }

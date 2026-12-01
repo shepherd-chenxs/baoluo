@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { BeeApi } from "../../preload";
+import type { UpdateInfo } from "../../shared/update-types";
 import qqGroupQrUrl from "../assets/qq-group.jpg";
 import BrandLogo from "../components/BrandLogo";
 import { NavPage } from "../components/SideList";
@@ -28,14 +29,47 @@ const APP_INFO = {
   email: "",
 };
 
+/** 手动检查更新的四种就地状态 */
+type CheckState = "idle" | "checking" | "latest" | "error";
+
 export default function AboutView({
   nav,
   list,
-}: { nav?: ReactNode; list?: ReactNode } = {}) {
+  onCheckUpdate,
+  onOpenUpdate,
+}: {
+  nav?: ReactNode;
+  list?: ReactNode;
+  /** 手动检查更新（绕过主进程缓存）；拿不到函数时不显示按钮 */
+  onCheckUpdate?: () => Promise<UpdateInfo>;
+  /** 发现新版本后直接打开更新确认框 */
+  onOpenUpdate?: (info: UpdateInfo) => void;
+} = {}) {
   /** 运行日志位置：null 表示还没取到 */
   const [logInfo, setLogInfo] = useState<{ dir: string; file: string } | null>(null);
   const [logCopied, setLogCopied] = useState(false);
   const [logError, setLogError] = useState<string | null>(null);
+
+  /** 「检查更新」按钮的状态（结果就地显示，不弹窗） */
+  const [checkState, setCheckState] = useState<CheckState>("idle");
+  const [foundUpdate, setFoundUpdate] = useState<UpdateInfo | null>(null);
+
+  async function handleCheckUpdate() {
+    if (!onCheckUpdate || checkState === "checking") return;
+    setCheckState("checking");
+    setFoundUpdate(null);
+    try {
+      const r = await onCheckUpdate();
+      if (r.hasUpdate) {
+        setFoundUpdate(r);
+        setCheckState("idle");
+      } else {
+        setCheckState("latest");
+      }
+    } catch {
+      setCheckState("error");
+    }
+  }
 
   useEffect(() => {
     window.bee
@@ -82,7 +116,41 @@ export default function AboutView({
         </div>
         <div className="about-rows">
           <span className="about-label">版本</span>
-          <span>v{APP_INFO.version}</span>
+          <span className="about-version">
+            <span>v{APP_INFO.version}</span>
+            {onCheckUpdate && (
+              <button
+                className="link"
+                type="button"
+                onClick={handleCheckUpdate}
+                disabled={checkState === "checking"}
+              >
+                {checkState === "checking" ? "检查中…" : "检查更新"}
+              </button>
+            )}
+            {checkState === "latest" && (
+              <span className="about-update-status">已是最新版本</span>
+            )}
+            {checkState === "error" && (
+              <span className="about-update-status is-error">检查失败，请稍后再试</span>
+            )}
+            {foundUpdate && (
+              <>
+                <span className="about-update-status is-new">
+                  发现新版本 v{foundUpdate.latestVersion}
+                </span>
+                {onOpenUpdate && (
+                  <button
+                    className="link"
+                    type="button"
+                    onClick={() => onOpenUpdate(foundUpdate)}
+                  >
+                    立即更新
+                  </button>
+                )}
+              </>
+            )}
+          </span>
           <span className="about-label">功能</span>
           <span>素材捕手 / 语音合成 / 语音识别 / 对话视频生成</span>
           <span className="about-label">作者</span>

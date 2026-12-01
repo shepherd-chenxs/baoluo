@@ -288,9 +288,10 @@ export function registerIpc() {
 
   /**
    * 检查新版本：查 GitHub Releases 最新一条，跟 app.getVersion() 比。
-   * 网络不通时正常抛错，界面静默处理（版本号旁边不出现更新按钮）。
+   * force=true 跳过 10 分钟缓存（「关于」页手动检查时必须拿最新结果）。
+   * 网络不通时正常抛错，界面按场景处理。
    */
-  ipcMain.handle("update:check", () => checkForUpdate());
+  ipcMain.handle("update:check", (_e, force?: boolean) => checkForUpdate(force === true));
 
   /**
    * 更新：下载安装包 → 启动安装程序 → 退出应用（NSIS 才能覆盖文件）。

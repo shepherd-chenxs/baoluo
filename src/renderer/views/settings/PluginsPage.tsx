@@ -1,7 +1,7 @@
 /**
  * 插件管理页 —— 把左侧导航的功能模块当「插件」装/卸。
  *
- * 交互：每行一个插件（名称 + 说明 + 安装开关），改动**即时保存**（不走保存/重置行，
+ * 交互：一张卡片一个插件（名称 + 说明 + 安装开关），一行三张；改动**即时保存**（不走保存/重置行，
  * 否则用户切走时忘了点保存，导航和「＋」菜单就和设置页对不上）。
  *
  * 「未设置 = 全部安装」的兼容语义收在本页 + effectiveInstalledPlugins：
@@ -14,6 +14,7 @@
 import { useEffect, useState } from "react";
 import {
   PLUGINS,
+  PLUGIN_ICONS,
   effectiveInstalledPlugins,
   type PluginKey,
 } from "../../../shared/plugins";
@@ -28,6 +29,8 @@ import DoubaoLoginChip from "../../components/DoubaoLoginChip";
 
 /** 带配置窗口的插件：点「配置」弹窗 */
 const CONFIGURABLE: PluginKey[] = ["modelscope", "doubao"];
+
+/* 卡片图标与工作台入口页共用 shared/plugins 的 PLUGIN_ICONS */
 
 export default function PluginsPage({
   onChanged,
@@ -106,23 +109,20 @@ export default function PluginsPage({
             const engineActive = configurable && activeEngine === p.key;
             return (
               <div key={p.key} className={`plugin-item${on ? " installed" : ""}`}>
-                <div className="plugin-item-text">
-                  <div className="plugin-item-name">
-                    {p.name}
-                    {engineActive && <span className="plugin-engine-chip">使用中</span>}
-                  </div>
-                  <div className="plugin-item-desc">{p.desc}</div>
-                </div>
-                <div className="plugin-item-ops">
-                  {configurable && on && (
-                    <button
-                      type="button"
-                      className="secondary small"
-                      onClick={() => setConfigKey(p.key)}
+                <div className="plugin-item-head">
+                  <div className="plugin-item-title">
+                    <span
+                      className="plugin-item-icon"
+                      style={{ background: PLUGIN_ICONS[p.key].bg }}
+                      aria-hidden="true"
                     >
-                      配置
-                    </button>
-                  )}
+                      {PLUGIN_ICONS[p.key].emoji}
+                    </span>
+                    <div className="plugin-item-name">
+                      {p.name}
+                      {engineActive && <span className="plugin-engine-chip">使用中</span>}
+                    </div>
+                  </div>
                   <button
                     type="button"
                     className={`plugin-switch${on ? " on" : ""}`}
@@ -135,6 +135,18 @@ export default function PluginsPage({
                     <span className="plugin-switch-knob" />
                   </button>
                 </div>
+                <div className="plugin-item-desc">{p.desc}</div>
+                {configurable && on && (
+                  <div className="plugin-item-ops">
+                    <button
+                      type="button"
+                      className="secondary small"
+                      onClick={() => setConfigKey(p.key)}
+                    >
+                      配置
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })}

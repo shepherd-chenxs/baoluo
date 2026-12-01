@@ -616,7 +616,9 @@ const textCardApi = {
 
 /** 版本更新（GitHub Releases）：启动时查一次，有新版本才在顶栏露按钮 */
 const updateApi = {
-  check: (): Promise<UpdateInfo> => ipcRenderer.invoke("update:check"),
+  /** force=true 跳过主进程缓存（手动「检查更新」用） */
+  check: (force = false): Promise<UpdateInfo> =>
+    ipcRenderer.invoke("update:check", force),
   /** 下载并启动安装程序（开发模式只打开下载页） */
   install: (): Promise<UpdateInstallResult> => ipcRenderer.invoke("update:install"),
   /** 兜底：手动去 Release 页下载 */

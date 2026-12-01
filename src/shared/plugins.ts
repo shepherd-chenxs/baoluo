@@ -78,6 +78,22 @@ export const PLUGINS: PluginDef[] = [
 
 const PLUGIN_KEYS: ReadonlySet<string> = new Set<string>(PLUGINS.map((p) => p.key));
 
+/**
+ * 插件卡片图标（工作台入口页与「设置 → 插件」共用同一份，避免两处图标对不上）。
+ * emoji 够用，不上图标库；bg 是图标底色。
+ */
+export const PLUGIN_ICONS: Record<PluginKey, { emoji: string; bg: string }> = {
+  materials: { emoji: "📥", bg: "#3478f6" },
+  narration: { emoji: "🎬", bg: "#7048e8" },
+  dialogue: { emoji: "💬", bg: "#0ca678" },
+  hotstory: { emoji: "🔥", bg: "#f76707" },
+  sniff: { emoji: "🔍", bg: "#e8590c" },
+  textcard: { emoji: "📇", bg: "#0c8599" },
+  voice: { emoji: "🎙️", bg: "#f59f00" },
+  modelscope: { emoji: "✨", bg: "#4c6ef5" },
+  doubao: { emoji: "🎨", bg: "#c2255c" },
+};
+
 export function isPluginKey(k: string): k is PluginKey {
   return PLUGIN_KEYS.has(k);
 }

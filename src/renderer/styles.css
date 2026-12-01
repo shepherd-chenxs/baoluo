@@ -529,6 +529,24 @@ button:disabled {
 .about-inactive {
   color: #8e8e93;
 }
+/* 版本行：版本号 + 检查更新 + 结果状态，一行排不下就换行 */
+.about-version {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.about-update-status {
+  font-size: 12px;
+  color: #8e8e93;
+}
+.about-update-status.is-new {
+  color: #007aff;
+  font-weight: 600;
+}
+.about-update-status.is-error {
+  color: #d70015;
+}
 .about-authorize-btn {
   margin-left: 14px;
 }
@@ -777,18 +795,16 @@ button:disabled {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 8px;
   height: var(--topnav-h);
   padding: 0 16px;
   /* 右上角那三个系统按钮压在页面上，这里按覆盖层宽度把右边让出来。
      取不到 windowControlsOverlay 宽度时（env 不生效）兜底留 150px，
      宁可多留一点，也不能让内容钻到按钮底下。 */
   padding-right: max(150px, calc(100vw - env(titlebar-area-width, 100vw)));
-  background: #ffffff;
-  /* 分隔线用向下 1px 的投影，不用 border-bottom：
-     右上角系统按钮的覆盖层（46px 高、白底）正好压在 border 上，
-     边框方案会让线在按钮底下断一截；投影落在那一层之下，整条线才连续。 */
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.06);
+  /* 顶栏与左侧栏同底色，形成统一的导航框架；内容区保持白底 */
+  background: #f2f3f5;
+  /* 不加分隔线：顶栏、左栏、内容区靠底色差区分（内容区左上角另做圆角） */
   /* 整条是窗口拖拽区 */
   -webkit-app-region: drag;
 }
@@ -1558,6 +1574,9 @@ button.link.danger-link {
 .ws-home {
   overflow-y: auto;
   padding: 24px 32px 32px;
+  /* 入口页内容区同样是白色圆角面板（.ws 本身已改为透明） */
+  background: #fff;
+  border-radius: 12px;
 }
 .ws-home-title {
   margin: 0 0 10px;
@@ -2547,10 +2566,10 @@ select option {
   display: flex;
   align-items: stretch;
   gap: 0;
-  height: calc(100vh - var(--topnav-h));
+  height: calc(100vh - var(--topnav-h) - 8px);
   min-height: 420px;
-  /* 不再是浮在灰底上的圆角卡片：直接铺满，靠分隔线划分区域 */
-  background: #fff;
+  /* 容器本身不铺色：白色内容面板（.split-work）带四角圆角浮在灰底上 */
+  background: transparent;
   overflow: hidden;
 }
 .split-list {
@@ -2561,8 +2580,7 @@ select option {
   gap: 10px;
   padding: 16px;
   min-height: 0;
-  /* 两区之间的分隔线画在这里（右区不再画，免得两条） */
-  border-right: 1px solid rgba(0, 0, 0, 0.07);
+  /* 不再画右分隔线：灰底左栏与白色圆角内容面板靠底色差区分 */
 }
 /* 右侧列表栏（记录/历史挪到工作区右边时用）：分隔线改画在左边 */
 .split-list-right {
@@ -2810,6 +2828,9 @@ select option {
   /* 内容操作区自己滚：左栏标题与列表保持不动 */
   overflow-y: auto;
   padding: 16px 18px;
+  /* 白色内容面板：四角圆角，浮在灰色左栏旁边 */
+  background: #fff;
+  border-radius: 12px;
 }
 /* 窄屏：整屏分栏放不下，退回普通纵向流式页面（列表在上、内容在下，整页一起滚） */
 @media (max-width: 1000px) {
@@ -4235,8 +4256,10 @@ select option {
    内容直接铺满顶到窗口边；分栏自己滚，才装得下一屏 */
 .content.is-workspace,
 .content.is-split {
-  padding: 0;
-  background: #fff;
+  /* 右侧和底部留 8px 灰边，内容面板四角圆角才看得出来 */
+  padding: 0 8px 8px 0;
+  /* 背景交给内部整屏面板：圆角要露出底色，这里不能铺白 */
+  background: transparent;
 }
 .content.is-split {
   overflow: hidden;
@@ -4266,10 +4289,10 @@ select option {
   gap: 0;
   align-items: stretch;
   /* 工作台整屏高：操作区不跟着内容长，卡上的按钮才能钉在视线里 */
-  height: calc(100vh - var(--topnav-h));
+  height: calc(100vh - var(--topnav-h) - 8px);
   min-height: 420px;
-  /* 不再是浮在灰底上的圆角卡片：直接铺满，靠分隔线划分区域 */
-  background: #fff;
+  /* 容器不铺色：白色内容区（对话 + 操作区）自己带四角圆角 */
+  background: transparent;
   overflow: hidden;
 }
 .ws-list,
@@ -4284,9 +4307,8 @@ select option {
   padding: 16px;
   background: transparent;
 }
-/* 分隔线：中栏、右栏各在左边画一条 */
-.ws-main,
-.ws-chat {
+/* 对话栏与左任务栏之间不再画线（靠灰/白底色区分）；操作区与对话之间保留一条 */
+.ws-main {
   border-left: 1px solid rgba(0, 0, 0, 0.06);
 }
 /* 左侧面板底色比内容区深一档（ZCode 式）：侧栏和内容一眼分清 */
@@ -4303,6 +4325,24 @@ select option {
 }
 .ws-main {
   order: 2;
+}
+/* 白色内容区（对话 + 操作区）：外侧四角跟内容面板一致做圆角 */
+.ws-chat,
+.ws-main {
+  background: #fff;
+}
+.ws-chat {
+  border-top-left-radius: 12px;
+  border-bottom-left-radius: 12px;
+}
+.ws-main {
+  border-top-right-radius: 12px;
+  border-bottom-right-radius: 12px;
+}
+/* 操作区收起时，对话栏自己就是最右列 */
+.ws.panel-closed .ws-chat {
+  border-top-right-radius: 12px;
+  border-bottom-right-radius: 12px;
 }
 /* 任务栏收起：列表不渲染，对话占满剩余空间，操作区宽度不变 */
 .ws.list-closed {
@@ -4340,9 +4380,6 @@ select option {
   width: 100%;
   max-width: 800px;
   margin-inline: auto;
-}
-.ws.panel-closed .ws-list {
-  border-right: 1px solid rgba(0, 0, 0, 0.06);
 }
 .ws.list-closed.panel-closed .ws-chat {
   border-left: none;
@@ -5626,17 +5663,17 @@ select option {
 
 /* ---------------- 对话输入区：＋ 加图按钮与附件缩略图 ---------------- */
 /* ---------------- 插件管理（设置 → 插件） ----------------
-   每行：名称+说明（左）+ 安装开关（右）。开关是纯 CSS 圆角滑块。 */
+   卡片式：一行三张，标题行右侧是安装开关，说明在下，「配置」贴底。 */
 .plugin-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
 }
 .plugin-item {
   display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 14px;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
   border: 1px solid rgba(0, 0, 0, 0.08);
   border-radius: 12px;
   background: #fff;
@@ -5644,12 +5681,42 @@ select option {
 .plugin-item.installed {
   border-color: rgba(0, 0, 0, 0.12);
 }
-/* 插件行右端操作区：引擎类插件多一颗「配置」，和开关并排 */
+/* 卡片头：图标 + 名称（含「使用中」标签）在左，安装开关贴右 */
+.plugin-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.plugin-item-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.plugin-item-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  font-size: 17px;
+  flex-shrink: 0;
+}
+/* 卡片底部操作区：只有引擎类插件有「配置」，贴底对齐 */
 .plugin-item-ops {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-shrink: 0;
+  margin-top: auto;
+}
+/* 窗口偏窄时退成两列，卡片不至于挤成一条 */
+@media (max-width: 1080px) {
+  .plugin-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 /* 引擎插件名旁的「使用中」小标签：当前生效的生图引擎 */
 .plugin-engine-chip {
@@ -5663,13 +5730,11 @@ select option {
   line-height: 1.4;
   vertical-align: 1px;
 }
-.plugin-item-text {
-  flex: 1;
-  min-width: 0;
-}
 .plugin-item-name {
+  min-width: 0;
   font-size: 13.5px;
   font-weight: 600;
+  line-height: 1.4;
   color: #1d1d1f;
 }
 .plugin-item-desc {

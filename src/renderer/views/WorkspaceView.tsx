@@ -28,6 +28,7 @@ import type { WorkRecordSummary } from "../../shared/record-types";
 import { formatHeat } from "../../shared/hot-format";
 import {
   PLUGIN_GROUPS,
+  PLUGIN_ICONS,
   effectiveInstalledPlugins,
   type PluginDef,
   type PluginKey,
@@ -283,15 +284,7 @@ interface WorkspaceViewProps {
   onTaskConsumed?: () => void;
 }
 
-/** 入口页卡片的小图标（emoji 够用，不上图标库）与底色 */
-const PLUGIN_ICONS: Record<string, { emoji: string; bg: string }> = {
-  materials: { emoji: "📥", bg: "#3478f6" },
-  narration: { emoji: "🎬", bg: "#7048e8" },
-  dialogue: { emoji: "💬", bg: "#0ca678" },
-  hotstory: { emoji: "🔥", bg: "#f76707" },
-  sniff: { emoji: "🔍", bg: "#e8590c" },
-  voice: { emoji: "🎙️", bg: "#f59f00" },
-};
+/** 入口页卡片的小图标与底色见 shared/plugins 的 PLUGIN_ICONS */
 
 export default function WorkspaceView({
   nav,
