@@ -61,6 +61,11 @@ import type {
   WorkRecordSaveRequest,
   WorkRecordSummary,
 } from "../shared/record-types";
+import type {
+  UpdateInfo,
+  UpdateInstallResult,
+  UpdateProgress,
+} from "../shared/update-types";
 
 export type {
   VideoMeta,
@@ -609,6 +614,22 @@ const textCardApi = {
   },
 };
 
+/** 版本更新（GitHub Releases）：启动时查一次，有新版本才在顶栏露按钮 */
+const updateApi = {
+  check: (): Promise<UpdateInfo> => ipcRenderer.invoke("update:check"),
+  /** 下载并启动安装程序（开发模式只打开下载页） */
+  install: (): Promise<UpdateInstallResult> => ipcRenderer.invoke("update:install"),
+  /** 兜底：手动去 Release 页下载 */
+  openRelease: (url: string): Promise<void> => ipcRenderer.invoke("app:openExternal", url),
+  onProgress: (cb: (p: UpdateProgress) => void): (() => void) => {
+    const listener = (_e: unknown, p: UpdateProgress) => cb(p);
+    ipcRenderer.on("update:progress", listener);
+    return () => {
+      ipcRenderer.removeListener("update:progress", listener);
+    };
+  },
+};
+
 contextBridge.exposeInMainWorld("bee", beeApi);
 contextBridge.exposeInMainWorld("media", {
   toUrl: (p: string): Promise<string> => ipcRenderer.invoke("media:toUrl", p),
@@ -631,6 +652,7 @@ contextBridge.exposeInMainWorld("conv", conversationApi);
 contextBridge.exposeInMainWorld("runtime", runtimeApi);
 contextBridge.exposeInMainWorld("llm", llmApi);
 contextBridge.exposeInMainWorld("textcard", textCardApi);
+contextBridge.exposeInMainWorld("update", updateApi);
 
 export type BeeApi = typeof beeApi;
 export type MaterialsApi = typeof materialsApi;
@@ -655,3 +677,4 @@ export type ConversationApi = typeof conversationApi;
 export type RuntimeApi = typeof runtimeApi;
 export type LlmApi = typeof llmApi;
 export type TextCardApi = typeof textCardApi;
+export type UpdateApi = typeof updateApi;

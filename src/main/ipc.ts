@@ -109,6 +109,8 @@ import {
   type GenerateShotOutcome,
 } from "./doubao-shot";
 import { doubaoDailyCapBlocked } from "./doubao-quota";import { runSniff } from "./sniff/pipeline";
+import { checkForUpdate, downloadAndInstall } from "./updater";
+import type { UpdateInstallResult, UpdateProgress } from "../shared/update-types";
 import {
   currentImageProvider,
   imageProviderBlocked,
@@ -282,6 +284,36 @@ export function registerIpc() {
     app.relaunch();
     app.exit(0);
     return { dev: false };
+  });
+
+  /**
+   * 检查新版本：查 GitHub Releases 最新一条，跟 app.getVersion() 比。
+   * 网络不通时正常抛错，界面静默处理（版本号旁边不出现更新按钮）。
+   */
+  ipcMain.handle("update:check", () => checkForUpdate());
+
+  /**
+   * 更新：下载安装包 → 启动安装程序 → 退出应用（NSIS 才能覆盖文件）。
+   * 开发模式下没有安装目录，只打开下载页，别真去跑 exe。
+   */
+  ipcMain.handle("update:install", async (e): Promise<UpdateInstallResult> => {
+    const info = await checkForUpdate();
+    if (!info.hasUpdate) throw new Error("当前已是最新版本。");
+    if (process.env.NODE_ENV === "development") {
+      await shell.openExternal(info.releaseUrl);
+      return { dev: true };
+    }
+    const send = (p: UpdateProgress) => {
+      if (!e.sender.isDestroyed()) e.sender.send("update:progress", p);
+    };
+    await downloadAndInstall(info, send);
+    return { dev: false };
+  });
+
+  /** 界面里只允许打开 https 链接（Release 页兜底入口） */
+  ipcMain.handle("app:openExternal", async (_e, url: string): Promise<void> => {
+    if (!/^https:\/\//i.test(url)) throw new Error("只允许打开 https 链接。");
+    await shell.openExternal(url);
   });
 
   ipcMain.handle("media:parse", async (_e, shareText: string): Promise<VideoMeta> => {

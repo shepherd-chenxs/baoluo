@@ -17,6 +17,7 @@ import SettingsView from "./views/SettingsView";
 import AboutView from "./views/AboutView";
 import KeepAlive from "./components/KeepAlive";
 import DoubaoWindow from "./components/DoubaoWindow";
+import { useUpdateNotice } from "./components/UpdateNotice";
 import { PLUGINS, effectiveInstalledPlugins, type PluginKey } from "../shared/plugins";
 
 const STORAGE_KEY = "baoluo.activeTab";
@@ -84,6 +85,9 @@ export default function App() {
 
   /** 豆包独立窗口开 / 关（窗口本身由主进程管理，这里只持用户意图）：分镜类页面 ＋ 工作台（登录入口） */
   const [doubaoOpen, setDoubaoOpen] = useState(false);
+
+  /** 有新版本时在顶栏版本号右侧露出更新按钮；确认、下载进度都在这个组件里 */
+  const { button: updateButton, dialog: updateDialog } = useUpdateNotice();
 
   // 持久化：刷新/重开后还在上次的 tab
   useEffect(() => {
@@ -362,6 +366,8 @@ export default function App() {
             </svg>
           </button>
         )}
+        {/* 有新版本才出现：点开是确认框，确认后下载安装包并启动安装程序 */}
+        {updateButton}
       </header>
       <main
         className={`content${
@@ -456,6 +462,7 @@ export default function App() {
         （登录入口在「设置 → AI 服务 → 生图引擎」里，见 AiPage 的 DoubaoLoginChip）
       */}
       <DoubaoWindow open={doubaoOpen} onClose={() => setDoubaoOpen(false)} />
+      {updateDialog}
     </div>
   );
 }

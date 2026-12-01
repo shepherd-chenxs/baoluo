@@ -158,7 +158,7 @@ async function main() {
       "baoluo_job_list",
       "baoluo_job_cancel",
     ];
-    check("工具数量 = 12（9 能力 + 3 作业）", tools.length === 12, `实际 ${tools.length}：${names.join(",")}`);
+    check("工具数量 = 13（9 能力 + 3 作业 + 能力清单）", tools.length === 13, `实际 ${tools.length}：${names.join(",")}`);
     check("12 个名字一个不少", expect.every((n) => names.includes(n)), expect.filter((n) => !names.includes(n)).join(","));
     check("每个工具都带 inputSchema", tools.every((t) => t.inputSchema && t.inputSchema.type === "object"));
 

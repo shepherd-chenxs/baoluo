@@ -27,8 +27,43 @@ const obj = (
 
 const s = (description: string): Record<string, unknown> => ({ type: "string", description });
 
+/**
+ * 能力清单（2026-11-24）：给「用户问你能干啥」时照抄的固定答案。
+ *
+ * 为什么要一份写死的清单，而不是让模型 tool_search 搜工具名再自己翻译：
+ * 搜不全 / 翻译走样会漏能力 —— 田螺姑娘曾把 9 项说成「四类」还漏了成片。
+ * 清单从这张表生成，模型调 baoluo_list_capabilities 拿到原文照抄即可。
+ *
+ * 防漂移：getToolDefs() 每次都自检「表里每个工具真实存在」+「每个能力工具都在表里」。
+ * 以后加工具忘了补这张表，加载时直接抛错，不会再悄悄漏掉一项。
+ */
+const CAPABILITY_LINES: Array<[string, string]> = [
+  ["baoluo_parse_link", "拆视频链接：拿标题、作者、时长、播放地址（秒级）"],
+  ["baoluo_download", "下载原片：抖音/快手/B站/小红书无水印视频"],
+  ["baoluo_transcribe", "视频转文字：本地识别音视频人声出中文文案（不联网）"],
+  ["baoluo_write_script", "写对话脚本：把主题或参考文案改成双人对话"],
+  ["baoluo_tts", "配音：文字转语音，在线音色或本地克隆音色"],
+  ["baoluo_compose_dialogue", "对话视频成片：脚本+角色图+音色 → 配音、拼画面、烧字幕，出 mp4"],
+  ["baoluo_sniff", "爆款拆解：一条链接拆出开头钩子、叙事结构、可复用方法、同方法选题"],
+  ["baoluo_write_storyboard", "写分镜：主题 → 旁白 + 每镜画面提示词"],
+  ["baoluo_generate_image", "生图：按提示词出一张图"],
+];
+
+/** 管理类工具（查作业/取消）和清单工具自身不算「创作能力」，不列给用户看 */
+const MANAGED_TOOLS = new Set([
+  "baoluo_job_status",
+  "baoluo_job_list",
+  "baoluo_job_cancel",
+  "baoluo_list_capabilities",
+]);
+
+const CAPABILITY_TEXT =
+  `宝螺能干这 ${CAPABILITY_LINES.length} 件事：\n` +
+  CAPABILITY_LINES.map(([, line], i) => `${i + 1}. ${line}`).join("\n") +
+  `\n\n查进度、看作业列表、取消作业也支持，但那不算创作能力。`;
+
 export function getToolDefs(): ToolDef[] {
-  return [
+  const defs: ToolDef[] = [
     {
       name: "baoluo_parse_link",
       description:
@@ -144,7 +179,26 @@ export function getToolDefs(): ToolDef[] {
       description: "请求取消一个还在跑的作业（协作式：worker 在下一个进度节拍停手）。",
       inputSchema: obj({ jobId: s("作业 id") }, ["jobId"]),
     },
-  ];
+        {
+          name: "baoluo_list_capabilities",
+          description:
+            "列出宝螺的全部能力。用户问「你能干什么 / 有哪些功能 / 会什么 / 能帮我做什么」时先调这个，把它返回的清单原样给用户，别自己数、别漏项、别照工具名翻译。",
+          inputSchema: obj({}, []),
+        },
+    ];
+
+  /* 防漂移：清单里每个工具必须真实存在；每个能力工具必须在清单里。加工具忘补清单 → 加载即报错。 */
+  const names = new Set(defs.map((d) => d.name));
+  for (const [tool] of CAPABILITY_LINES) {
+    if (!names.has(tool)) throw new Error(`能力清单引用了不存在的工具：${tool}`);
+  }
+  const listed = new Set(CAPABILITY_LINES.map(([tool]) => tool));
+  for (const name of names) {
+    if (!MANAGED_TOOLS.has(name) && !listed.has(name)) {
+      throw new Error(`工具 ${name} 没进能力清单 —— 补 CAPABILITY_LINES 或列进 MANAGED_TOOLS`);
+    }
+  }
+  return defs;
 }
 
 const str = (v: unknown): string => String(v ?? "").trim();
@@ -202,6 +256,10 @@ export async function dispatchToolCall(name: string, args: Record<string, unknow
 
   if (name === "baoluo_job_cancel") {
     return { text: cancelJob(str(args.jobId)) };
+  }
+
+  if (name === "baoluo_list_capabilities") {
+    return { text: CAPABILITY_TEXT };
   }
 
   return { text: `没有这个工具：${name}`, isError: true };
