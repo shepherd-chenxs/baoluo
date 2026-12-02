@@ -1,3 +1,45 @@
+; 高 DPI 下必须声明 DPI 感知：否则整个自绘界面会被 DWM 按位图放大，文字和圆角都会发虚。
+ManifestDPIAware true
+ManifestDPIAwareness PerMonitorV2
+
+; 安装器界面挂载点（electron-builder 的 assistedInstaller.nsh 会展开这些宏）
+; 自绘页面函数在 MUI2 / nsDialogs 之后展开（customHeader 位于 assistedInstaller 之后）
+!ifndef BUILD_UNINSTALLER
+  !define MUI_CUSTOMFUNCTION_GUIINIT OnGuiInitCustom
+!else
+  !define MUI_CUSTOMFUNCTION_UNGUIINIT un.UnOnGuiInitCustom
+!endif
+
+!macro customWelcomePage
+  Page custom MainPage MainPageLeave
+!macroend
+
+; 目录页在 electron-builder.yml 里关掉了，这个宏仍会在安装页前展开：
+; 给 MUI 内置的安装进度页挂上自绘 SHOW/LEAVE。
+!macro customPageAfterChangeDir
+  !insertmacro MUI_PAGE_INIT
+
+  !define MUI_PAGE_CUSTOMFUNCTION_SHOW InstFilesShow
+  !define MUI_PAGE_CUSTOMFUNCTION_LEAVE InstFilesLeave
+!macroend
+
+!macro customFinishPage
+  Page custom FinishPage
+!macroend
+
+!macro customHeader
+  !ifndef BUILD_UNINSTALLER
+    !include "${BUILD_RESOURCES_DIR}\installer-ui.nsh"
+  !else
+    !include "${BUILD_RESOURCES_DIR}\uninstaller-ui.nsh"
+  !endif
+!macroend
+
+; 跳过“为谁安装”页：默认当前用户（与班底一致，免管理员）
+!macro customInstallMode
+  StrCpy $isForceCurrentInstall "1"
+!macroend
+
 ; 覆盖 electron-builder 默认的“程序正在运行”弹窗检查：
 ; 检测到 Baoluo.exe 运行时自动关闭，不要求用户手动操作。
 !macro customCheckAppRunning
@@ -36,37 +78,45 @@
     nsProcess::_Unload
 !macroend
 
-; 卸载向导第一页加一个勾选框：要不要把应用数据（模型、运行时、设置，约 4GB，
-; 在 %APPDATA%\Baoluo 下）一起清掉。默认不勾，勾了才删。
+; 装完：欢迎页的“创建桌面快捷方式”没勾时，把 installSection 刚建出来的快捷方式撤掉。
+; 默认勾选（DeskState=1/空），静默安装不会设置这个变量，同样按默认保留。
+!macro customInstall
+  ${If} $DeskState == "0"
+    Delete "$newDesktopLink"
+    System::Call 'shell32::SHChangeNotify(i 0x8000000, i 0, i 0, i 0)'
+  ${EndIf}
+
+  ; 开机自启：勾选时在当前用户的「启动」文件夹放快捷方式，取消时删掉。
+  ; 静默安装/更新不设置 $BootState（为空），保持现状，避免升级把用户的自启项弄丢。
+  ${If} $BootState == "1"
+    CreateShortcut "$SMSTARTUP\${PRODUCT_NAME}.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" 0
+  ${ElseIf} $BootState == "0"
+    Delete "$SMSTARTUP\${PRODUCT_NAME}.lnk"
+  ${EndIf}
+  !ifmacrodef PROGRESS_STEP
+    !insertmacro PROGRESS_STEP 96 "正在写入配置"
+    !insertmacro POST_FINISH
+  !endif
+  ; POST_FINISH 在 section 结束时可能早于 MUI 启用“下一步”而被丢掉，
+  ; 进度页会卡在 96%。这里另起一个隐藏的 PowerShell：等页面稳定后，
+  ; 如果还停在进度页（窗口标题仍含“安装”），就点一次被移到屏幕外的“下一步”。
+  nsExec::Exec 'cmd /c set "BOLUO_HWND=$HWNDPARENT" && start "" /b powershell -NoProfile -WindowStyle Hidden -EncodedCommand UwB0AGEAcgB0AC0AUwBsAGUAZQBwACAALQBNAGkAbABsAGkAcwBlAGMAbwBuAGQAcwAgADgAMAAwAAoAJABoACAAPQAgAFsASQBuAHQAUAB0AHIAXQBbAGwAbwBuAGcAXQAkAGUAbgB2ADoAQgBPAEwAVQBPAF8ASABXAE4ARAAKAGkAZgAgACgAJABoACAALQBlAHEAIABbAEkAbgB0AFAAdAByAF0AOgA6AFoAZQByAG8AKQAgAHsAIABlAHgAaQB0ACAAfQAKACQAcwByAGMAIAA9ACAAQAAiAAoAdQBzAGkAbgBnACAAUwB5AHMAdABlAG0AOwAKAHUAcwBpAG4AZwAgAFMAeQBzAHQAZQBtAC4AVABlAHgAdAA7AAoAdQBzAGkAbgBnACAAUwB5AHMAdABlAG0ALgBSAHUAbgB0AGkAbQBlAC4ASQBuAHQAZQByAG8AcABTAGUAcgB2AGkAYwBlAHMAOwAKAHAAdQBiAGwAaQBjACAAYwBsAGEAcwBzACAAQgBvAGwAbwBGAGkAbgBpAHMAaAAgAHsACgAgACAAWwBEAGwAbABJAG0AcABvAHIAdAAoACIAdQBzAGUAcgAzADIALgBkAGwAbAAiACwAIABDAGgAYQByAFMAZQB0AD0AQwBoAGEAcgBTAGUAdAAuAFUAbgBpAGMAbwBkAGUAKQBdACAAcAB1AGIAbABpAGMAIABzAHQAYQB0AGkAYwAgAGUAeAB0AGUAcgBuACAAaQBuAHQAIABHAGUAdABXAGkAbgBkAG8AdwBUAGUAeAB0ACgASQBuAHQAUAB0AHIAIABoACwAIABTAHQAcgBpAG4AZwBCAHUAaQBsAGQAZQByACAAcwAsACAAaQBuAHQAIABuACkAOwAKACAAIABbAEQAbABsAEkAbQBwAG8AcgB0ACgAIgB1AHMAZQByADMAMgAuAGQAbABsACIAKQBdACAAcAB1AGIAbABpAGMAIABzAHQAYQB0AGkAYwAgAGUAeAB0AGUAcgBuACAASQBuAHQAUAB0AHIAIABHAGUAdABEAGwAZwBJAHQAZQBtACgASQBuAHQAUAB0AHIAIABoACwAIABpAG4AdAAgAGkAZAApADsACgAgACAAWwBEAGwAbABJAG0AcABvAHIAdAAoACIAdQBzAGUAcgAzADIALgBkAGwAbAAiACkAXQAgAHAAdQBiAGwAaQBjACAAcwB0AGEAdABpAGMAIABlAHgAdABlAHIAbgAgAEkAbgB0AFAAdAByACAAUwBlAG4AZABNAGUAcwBzAGEAZwBlACgASQBuAHQAUAB0AHIAIABoACwAIAB1AGkAbgB0ACAAbQAsACAASQBuAHQAUAB0AHIAIAB3ACwAIABJAG4AdABQAHQAcgAgAGwAKQA7AAoAfQAKACIAQAAKAEEAZABkAC0AVAB5AHAAZQAgAC0AVAB5AHAAZQBEAGUAZgBpAG4AaQB0AGkAbwBuACAAJABzAHIAYwAKAGYAbwByACAAKAAkAGkAIAA9ACAAMAA7ACAAJABpACAALQBsAHQAIAAxADAAOwAgACQAaQArACsAKQAgAHsACgAgACAAJABzAGIAIAA9ACAATgBlAHcALQBPAGIAagBlAGMAdAAgAFMAeQBzAHQAZQBtAC4AVABlAHgAdAAuAFMAdAByAGkAbgBnAEIAdQBpAGwAZABlAHIAIAAyADUANgAKACAAIABbAEIAbwBsAG8ARgBpAG4AaQBzAGgAXQA6ADoARwBlAHQAVwBpAG4AZABvAHcAVABlAHgAdAAoACQAaAAsACAAJABzAGIALAAgADIANQA2ACkAIAB8ACAATwB1AHQALQBOAHUAbABsAAoAIAAgAGkAZgAgACgAJABzAGIALgBUAG8AUwB0AHIAaQBuAGcAKAApACAALQBuAG8AdABsAGkAawBlACAAJwAqAIlbxYgqACcAKQAgAHsAIABiAHIAZQBhAGsAIAB9AAoAIAAgACQAYgB0AG4AIAA9ACAAWwBCAG8AbABvAEYAaQBuAGkAcwBoAF0AOgA6AEcAZQB0AEQAbABnAEkAdABlAG0AKAAkAGgALAAgADEAKQAKACAAIABpAGYAIAAoACQAYgB0AG4AIAAtAG4AZQAgAFsASQBuAHQAUAB0AHIAXQA6ADoAWgBlAHIAbwApACAAewAgAFsAQgBvAGwAbwBGAGkAbgBpAHMAaABdADoAOgBTAGUAbgBkAE0AZQBzAHMAYQBnAGUAKAAkAGIAdABuACwAIAAwAHgAMAAwAEYANQAsACAAWwBJAG4AdABQAHQAcgBdADoAOgBaAGUAcgBvACwAIABbAEkAbgB0AFAAdAByAF0AOgA6AFoAZQByAG8AKQAgAHwAIABPAHUAdAAtAE4AdQBsAGwAIAB9AAoAIAAgAFMAdABhAHIAdAAtAFMAbABlAGUAcAAgAC0ATQBpAGwAbABpAHMAZQBjAG8AbgBkAHMAIAA0ADAAMAAKAH0A'
+!macroend
+
+; 卸载向导第一页：自绘确认页（数据默认保留，勾选后才删除）。
 !include "nsDialogs.nsh"
 ; 读指针文件（自定义数据目录路径）时要用到 TrimNewLines
 !include "TextFunc.nsh"
 
 !macro customUnWelcomePage
-  ; 只在这个宏里声明：安装器那一遍不会展开本宏，声明在外面会触发"变量未使用"警告
-  ; （electron-builder 把警告当错误）
-  Var /GLOBAL boloDeleteAppData
-  Var /GLOBAL boloAppDataCheckbox
+  UninstPage custom un.UnConfirmPage un.UnConfirmLeave
+  ; MUI 的自定义页面回调宏不带 UN 前缀
+  !define MUI_PAGE_CUSTOMFUNCTION_SHOW un.UnInstFilesShow
+  !define MUI_PAGE_CUSTOMFUNCTION_LEAVE un.UnInstFilesLeave
+!macroend
 
-  UninstPage custom un.boloAppDataPageCreate un.boloAppDataPageLeave
-
-  Function un.boloAppDataPageCreate
-    !insertmacro MUI_HEADER_TEXT "卸载 宝螺" "确认后点「卸载」开始"
-    nsDialogs::Create 1018
-    Pop $0
-    ${If} $0 == error
-      Abort
-    ${EndIf}
-    ${NSD_CreateLabel} 0 0 100% 20u "程序文件会被删除；下面的数据默认保留，重装后可继续使用。"
-    Pop $0
-    ${NSD_CreateCheckbox} 0 26u 100% 12u "同时清除应用数据"
-    Pop $boloAppDataCheckbox
-    nsDialogs::Show
-  FunctionEnd
-
-  Function un.boloAppDataPageLeave
-    ${NSD_GetState} $boloAppDataCheckbox $boloDeleteAppData
-  FunctionEnd
+!macro customUninstallPage
+  !define MUI_PAGE_CUSTOMFUNCTION_SHOW un.UnFinishShow
 !macroend
 
 !macro customUnInstall
@@ -74,6 +124,15 @@
   ${if} ${isUpdated}
     Goto boloSkipAppData
   ${endIf}
+
+  ; 安装器创建的开机自启快捷方式：真正卸载时清掉，更新时保留
+  ${If} $installMode == "all"
+    SetShellVarContext current
+  ${EndIf}
+  Delete "$SMSTARTUP\${PRODUCT_NAME}.lnk"
+  ${If} $installMode == "all"
+    SetShellVarContext all
+  ${EndIf}
 
   ${If} ${Silent}
     ; 静默卸载：只有显式带 --delete-app-data 才删
@@ -139,4 +198,8 @@
   ${endif}
 
   boloSkipAppData:
+  ; 卸载完成：自动进入自绘完成页
+  ${IfNot} ${Silent}
+    System::Call 'user32::PostMessage(p $HWNDPARENT, i 0x0111, i 1, i 0) i'
+  ${EndIf}
 !macroend

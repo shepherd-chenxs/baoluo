@@ -40,7 +40,8 @@ win:
       arch: [x64]
 nsis:
   oneClick: false
-  allowToChangeInstallationDirectory: true
+  # 安装路径在自绘欢迎页里选，不再单独出目录页
+  allowToChangeInstallationDirectory: false
   createDesktopShortcut: true
   # 产物名固定 ASCII，避免中文文件名在下载端乱码或被截断
   # （安装后的显示名仍是 productName「宝螺」，不受这里影响）
