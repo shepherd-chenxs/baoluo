@@ -1,4 +1,4 @@
-import { app, BrowserWindow, protocol, net, session } from "electron";
+import { app, BrowserWindow, protocol, net, session, screen, nativeImage } from "electron";
 import path from "node:path";
 import fs from "node:fs";
 import { registerIpc } from "./ipc";
@@ -120,11 +120,95 @@ function registerBeeFileProtocol() {
  */
 const TOPBAR_HEIGHT = 46;
 
-function createWindow() {
+/**
+ * 窗口透明度过渡。安装器点「立即启动」后会先淡出，主窗口用同样的节奏淡入；
+ * 闪屏则反向淡出，避免出现“桌面空白 → 窗口突然弹出”的硬切。
+ */
+function fadeWindow(win: BrowserWindow, from: number, to: number, ms: number, done?: () => void) {
+  const started = Date.now();
+  win.setOpacity(from);
+  const timer = setInterval(() => {
+    if (win.isDestroyed()) {
+      clearInterval(timer);
+      return;
+    }
+    const t = Math.min(1, (Date.now() - started) / ms);
+    win.setOpacity(from + (to - from) * t);
+    if (t >= 1) {
+      clearInterval(timer);
+      win.setOpacity(to);
+      done?.();
+    }
+  }, 16);
+}
+
+/**
+ * 启动闪屏：进程起来后立刻显示，主窗口 ready-to-show 后再淡出。
+ * 首次启动被杀软扫描/解压拖慢时，用户看到的是品牌闪屏而不是空桌面。
+ */
+function createSplash(): BrowserWindow {
+  const width = 360;
+  const height = 240;
+  const area = screen.getPrimaryDisplay().workArea;
+  const splash = new BrowserWindow({
+    width,
+    height,
+    x: Math.round(area.x + (area.width - width) / 2),
+    y: Math.round(area.y + (area.height - height) / 2),
+    frame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: true,
+    show: false,
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+    },
+  });
+
+  const iconPath = resolveWindowIcon();
+  const iconUrl = iconPath ? nativeImage.createFromPath(iconPath).toDataURL() : "";
+  const logo = iconUrl
+    ? `<img class="logo" src="${iconUrl}" alt="" />`
+    : `<div class="logo logo-fallback"></div>`;
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+    html,body{margin:0;height:100%;background:transparent;overflow:hidden;
+      font-family:"Microsoft YaHei UI","Segoe UI",system-ui,sans-serif;user-select:none}
+    .card{position:absolute;inset:0;background:#f7f8fa;border-radius:18px;
+      box-shadow:0 18px 48px rgba(0,0,0,.22);display:flex;flex-direction:column;
+      align-items:center;justify-content:center;gap:8px}
+    .logo{width:84px;height:84px;object-fit:contain;animation:pop .45s cubic-bezier(.2,.9,.3,1.25)}
+    .logo-fallback{background:#1d1d1f;border-radius:24px}
+    .name{font-size:22px;font-weight:700;color:#1d1d1f;letter-spacing:3px;margin-top:2px}
+    .tip{font-size:12px;color:#86868b;letter-spacing:1px}
+    .spinner{width:14px;height:14px;border:2px solid #e2e4e8;border-top-color:#007aff;
+      border-radius:50%;animation:spin .8s linear infinite;margin-top:2px}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    @keyframes pop{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
+  </style></head><body><div class="card">${logo}<div class="name">宝螺</div>
+    <div class="tip">正在启动…</div><div class="spinner"></div></div></body></html>`;
+  splash.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
+  splash.once("ready-to-show", () => {
+    if (!splash.isDestroyed()) splash.showInactive();
+  });
+  splash.setIgnoreMouseEvents(true);
+  return splash;
+}
+
+function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
     // 1280 起步：三区式布局下中间的对话区才有富余（1100 时对话区只剩 ~320px）
     width: 1280,
     height: 760,
+    // 先隐藏，等 ready-to-show 后由闪屏交接到主窗口（见 revealWindow）
+    show: false,
+    backgroundColor: "#f2f3f5",
     minWidth: 880,
     minHeight: 600,
     // 版本号取自 package.json（app.getVersion()），不再在这里写死
@@ -159,6 +243,8 @@ function createWindow() {
   } else {
     win.loadFile(path.join(__dirname, "..", "renderer", "index.html"));
   }
+
+  return win;
 }
 
 app.whenReady().then(() => {
@@ -177,10 +263,37 @@ app.whenReady().then(() => {
     callback(permission === "media" || permission === "fullscreen");
   });
 
-  createWindow();
+  const splash = createSplash();
+  const win = createWindow();
+  let revealed = false;
+  const reveal = () => {
+    if (revealed || win.isDestroyed()) return;
+    revealed = true;
+    if (!splash.isDestroyed()) {
+      fadeWindow(splash, 1, 0, 150, () => {
+        if (!splash.isDestroyed()) splash.destroy();
+      });
+    }
+    win.setOpacity(0);
+    win.show();
+    fadeWindow(win, 0, 1, 220, () => win.focus());
+  };
+  win.once("ready-to-show", reveal);
+  // 兜底：页面加载异常时也别让闪屏一直转
+  setTimeout(reveal, 8000);
+  win.on("closed", () => {
+    if (!splash.isDestroyed()) splash.destroy();
+  });
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) {
+      const w = createWindow();
+      w.once("ready-to-show", () => {
+        w.setOpacity(0);
+        w.show();
+        fadeWindow(w, 0, 1, 200, () => w.focus());
+      });
+    }
   });
 });
 

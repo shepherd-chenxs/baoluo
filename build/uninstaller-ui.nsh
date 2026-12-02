@@ -304,16 +304,13 @@ Function un.UnConfirmPage
   SendMessage $UnHeroWord ${WM_SETFONT} $UnBigFont 0
   SetCtlColors $UnHeroWord "${UN_CLR_DARK}" "${UN_CLR_WHITE}"
 
-  nsDialogs::CreateControl STATIC "${WS_CHILD}|${WS_VISIBLE}|${SS_CENTER}|${SS_CENTERIMAGE}" 0 30u 104u 271u 14u "程序文件会被删除"
-  Pop $0
-  SendMessage $0 ${WM_SETFONT} $UnBodyFont 0
-  SetCtlColors $0 "${UN_CLR_GRAY}" "${UN_CLR_WHITE}"
-  nsDialogs::CreateControl STATIC "${WS_CHILD}|${WS_VISIBLE}|${SS_CENTER}|${SS_CENTERIMAGE}" 0 30u 120u 271u 14u "下面的数据默认保留，重装后可继续使用"
+  ; 一句短说明，解释默认保留数据；是否清除由下面勾选框决定
+  nsDialogs::CreateControl STATIC "${WS_CHILD}|${WS_VISIBLE}|${SS_CENTER}|${SS_CENTERIMAGE}" 0 30u 112u 271u 14u "应用数据将保留，可随时重新安装。"
   Pop $0
   SendMessage $0 ${WM_SETFONT} $UnBodyFont 0
   SetCtlColors $0 "${UN_CLR_GRAY}" "${UN_CLR_WHITE}"
 
-  ${NSD_CreateCheckbox} 95u 140u 140u 14u "同时清除应用数据"
+  ${NSD_CreateCheckbox} 95u 140u 140u 14u "清除应用数据"
   Pop $boloAppDataCheckbox
   SendMessage $boloAppDataCheckbox ${WM_SETFONT} $UnBodyFont 0
   SetCtlColors $boloAppDataCheckbox "${UN_CLR_DARK}" "${UN_CLR_WHITE}"
@@ -451,6 +448,12 @@ FunctionEnd
 Function un.UnInstFilesLeave
 FunctionEnd
 
+; 完成页的关闭按钮回调：模拟点击外层真正的“关闭”按钮（ID 1 = IDOK）结束卸载器
+Function un.UnFinishCloseClick
+  GetDlgItem $0 $HWNDPARENT 1
+  SendMessage $0 ${BM_CLICK} 0 0
+FunctionEnd
+
 Function un.UnFinishShow
   Call un.UnCleanChrome
   StrCpy $UnPageDialog $mui.FinishPage
@@ -494,10 +497,14 @@ Function un.UnFinishShow
   SendMessage $R1 ${WM_SETFONT} $UnBodyFont 0
   SetCtlColors $R1 "${UN_CLR_GRAY}" "${UN_CLR_PAGE}"
 
-  ; 关闭按钮：ID 1 = IDOK，点它即可结束卸载器
-  System::Call 'user32::CreateWindowEx(i 0, t "Static", t "关闭", i 0x50000301, i 0, i 0, i 0, i 0, p $UnPageDialog, p 1, p 0, p 0) p .R1'
+  ; 关闭按钮：必须用 nsDialogs::CreateControl 创建。原生 CreateWindowEx 建的控件
+  ; 没有 NSCONTROL 属性，nsDialogs 的 DialogProc 会直接丢弃它的 STN_CLICKED，
+  ; 也不会把 WM_COMMAND 转发给外层窗口，所以之前“ID 1 = IDOK”的写法点了没反应。
+  nsDialogs::CreateControl STATIC "${WS_CHILD}|${WS_VISIBLE}|${SS_CENTER}|${SS_CENTERIMAGE}|${SS_NOTIFY}" 0 0 0 0 0 "关闭"
+  Pop $R1
   SendMessage $R1 ${WM_SETFONT} $UnMidFont 0
   SetCtlColors $R1 "${UN_CLR_WHITE}" "${UN_CLR_DARK}"
+  ${NSD_OnClick} $R1 un.UnFinishCloseClick
   !insertmacro UN_PLACE $R1 110 154 111 24
   StrCpy $R6 $R1
   StrCpy $0 111
@@ -510,9 +517,11 @@ Function un.UnFinishShow
   System::Call 'gdi32::CreateRoundRectRgn(i 0, i 0, i $R7, i $R8, i $R9, i $R9) p .r6'
   System::Call 'user32::SetWindowRgn(p $R6, p $6, i 1)'
 
-  ; 右上角关闭
-  System::Call 'user32::CreateWindowEx(i 0, t "Static", t "×", i 0x50000301, i 0, i 0, i 0, i 0, p $UnPageDialog, p 1, p 0, p 0) p .R1'
+  ; 右上角关闭：同样必须由 nsDialogs 创建才能收到点击回调
+  nsDialogs::CreateControl STATIC "${WS_CHILD}|${WS_VISIBLE}|${SS_CENTER}|${SS_CENTERIMAGE}|${SS_NOTIFY}" 0 0 0 0 0 "×"
+  Pop $R1
   SendMessage $R1 ${WM_SETFONT} $UnCapFont 0
   SetCtlColors $R1 "${UN_CLR_DARK}" "${UN_CLR_PAGE}"
+  ${NSD_OnClick} $R1 un.UnFinishCloseClick
   !insertmacro UN_PLACE $R1 303 2 26 16
 FunctionEnd

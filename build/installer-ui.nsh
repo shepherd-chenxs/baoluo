@@ -312,10 +312,20 @@
     ShowWindow $mui.Branding.Background ${SW_HIDE}
     ShowWindow $mui.Branding.Text ${SW_HIDE}
     ShowWindow $mui.Line.Standard ${SW_HIDE}
+    ; MUI 的页面头部：安装完成时会被自动填成「安装完成 / 安装程序已成功…」
+    ; 并显示在主窗口最上层（盖住自绘完成页的白底 + 文案），整组移出窗口。
+    ShowWindow $mui.Header.Background ${SW_HIDE}
+    ShowWindow $mui.Header.Text ${SW_HIDE}
+    ShowWindow $mui.Header.SubText ${SW_HIDE}
+    ShowWindow $mui.Header.Image ${SW_HIDE}
     ; MUI 页面切换会重新显示品牌文字与按钮，直接移出窗口外（移动不会被重置）
     System::Call 'user32::SetWindowPos(p $mui.Branding.Text, p0, i -3000, i -3000, i0, i0, i 0x0005)'
     System::Call 'user32::SetWindowPos(p $mui.Branding.Background, p0, i -3000, i -3000, i0, i0, i 0x0005)'
     System::Call 'user32::SetWindowPos(p $mui.Line.Standard, p0, i -3000, i -3000, i0, i0, i 0x0005)'
+    System::Call 'user32::SetWindowPos(p $mui.Header.Background, p0, i -3000, i -3000, i0, i0, i 0x0005)'
+    System::Call 'user32::SetWindowPos(p $mui.Header.Text, p0, i -3000, i -3000, i0, i0, i 0x0005)'
+    System::Call 'user32::SetWindowPos(p $mui.Header.SubText, p0, i -3000, i -3000, i0, i0, i 0x0005)'
+    System::Call 'user32::SetWindowPos(p $mui.Header.Image, p0, i -3000, i -3000, i0, i0, i 0x0005)'
     System::Call 'user32::SetWindowPos(p $mui.Button.Next, p0, i -3000, i -3000, i0, i0, i 0x0005)'
     System::Call 'user32::SetWindowPos(p $mui.Button.Back, p0, i -3000, i -3000, i0, i0, i 0x0005)'
     System::Call 'user32::SetWindowPos(p $mui.Button.Cancel, p0, i -3000, i -3000, i0, i0, i 0x0005)'
@@ -930,10 +940,11 @@ StrCpy $0 3
 
   ; ---------------- 3. 完成页 ----------------
   Function RunMainBinary
-    ${If} $launchLink == ""
-      StrCpy $launchLink "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
-    ${EndIf}
-    ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" ""
+    ; $launchLink 通常是开始菜单的 .lnk，ExecShell 打开它要等 Shell 把应用拉起来
+    ; （首次启动被杀软扫描时会卡 20-30s）。这里直接用 Exec 对 exe 做 CreateProcess，
+    ; 异步启动、不等应用初始化，安装器可以立即退出。
+    SetOutPath $INSTDIR
+    Exec '"$INSTDIR\${APP_EXECUTABLE_FILENAME}"'
   FunctionEnd
 
   Function FinishPage
@@ -1052,15 +1063,21 @@ StrCpy $0 3
     nsDialogs::Show
   FunctionEnd
 
-  ; 完成页的自绘按钮不依赖 MUI 那个被移出窗口的“下一步”：
-  ; nsDialogs 的页面循环里主窗口的按钮消息不一定能生效，直接结束安装器进程。
+  ; 完成页的自绘按钮不依赖 MUI 那个被移出窗口的“下一步”。
+  ; 点“立即启动”时先给按钮反馈、异步拉起应用，再让安装器窗口淡出；
+  ; 应用侧用启动闪屏 + 主窗口淡入接住，避免硬切。
   Function FinishCloseClick
+    System::Call 'user32::AnimateWindow(p $HWNDPARENT, i 180, i 0x00090000)'
     RMDir /r "$PLUGINSDIR"
     System::Call 'kernel32::ExitProcess(i 0)'
   FunctionEnd
 
   Function FinishBtnClick
+    SendMessage $FinishBtn ${WM_SETTEXT} 0 "STR:正在启动…"
+    System::Call 'user32::InvalidateRect(p $FinishBtn, p 0, i 1)'
+    System::Call 'user32::UpdateWindow(p $FinishBtn)'
     Call RunMainBinary
+    System::Call 'user32::AnimateWindow(p $HWNDPARENT, i 220, i 0x00090000)'
     RMDir /r "$PLUGINSDIR"
     System::Call 'kernel32::ExitProcess(i 0)'
   FunctionEnd
