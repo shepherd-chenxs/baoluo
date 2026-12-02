@@ -85,3 +85,12 @@ cookies/
 # 本机设置（含 API Key 明文，绝不入库）
 settings.json
 dialogue-settings.json
+
+# 图标探索稿与调试截图（只在本机留档，正式图标走 build/icon.*）
+design/
+payload-v141-icon.png
+splash-shot2.png
+# 打包产物（打包目录名带版本号，不在上面 release/ 的规则里）
+release-v*/
+# 本机安全扫描配置
+.security/
