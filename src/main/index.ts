@@ -247,7 +247,30 @@ function createWindow(): BrowserWindow {
   return win;
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  /*
+   * headless 分流（2026-12-03）—— 打包版必须在这里主动转交，否则永远连不上。
+   *
+   * 桥（dist/headless/bridge.cjs）拉起服务用的是：
+   *     "Baoluo.exe" "<...>/dist/headless/bundle.cjs" --service
+   *
+   * 但**打包后的 Electron 不会执行作为参数传进来的外部脚本** —— bundle.cjs 只会被
+   * 当成一个普通 argv，进程照常加载本文件、创建主窗口，8765 永远不监听。
+   * 表现就是：班底一点「连接」就多开一个宝螺窗口，然后 20 秒超时报「未连接」，
+   * 而且那个窗口不会自己退出（用户机器上曾累积到 56 个进程）。
+   *
+   * 开发态之所以看起来是好的：`electron bundle.cjs --service` 走 defaultApp 分支，
+   * 那边支持脚本参数。所以这个 bug 只有装上包才会暴露（2026-12-03 实装复现）。
+   *
+   * 放在 whenReady 里是最小侵入点：上面的 applyChromiumSwitches / setupUserDataDir /
+   * registerSchemesAsPrivileged 都是幂等或无害的（headless 入口自己也会调前两个），
+   * 而窗口、IPC、权限 handler 这些**只属于 GUI** 的东西一律不再执行。
+   */
+  if (process.argv.includes("--service")) {
+    await import("../headless/index");
+    return;
+  }
+
   registerBeeFileProtocol();
   registerIpc();
 
@@ -298,6 +321,10 @@ app.whenReady().then(() => {
 });
 
 app.on("window-all-closed", () => {
+  /* headless 服务要常驻：它本来就没有常规窗口，而抖音解析的离屏窗口用完即毁 ——
+     下面这句 app.quit() 会在那一下把整个服务带走（headless 入口自己的空 handler
+     是并行注册的，拦不住这一句）。所以 --service 下直接不退出。 */
+  if (process.argv.includes("--service")) return;
   if (process.platform !== "darwin") app.quit();
 });
 
