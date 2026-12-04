@@ -47,6 +47,11 @@ Function un.UnFixWindowStyle
   System::Call '*(&i4 2) p .r4'
   System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT, i 33, p r4, i 4)'
   System::Free $r4
+  ; 关掉 DWM 画的那圈系统边框：它是矩形的，不跟圆角走，四角会露出黑色直角线
+  ; DWMWA_BORDER_COLOR=34, DWMWA_COLOR_NONE=0xFFFFFFFE
+  System::Call '*(&i4 -2) p .r4'
+  System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT, i 34, p r4, i 4)'
+  System::Free $r4
   System::Call 'user32::SetWindowPos(p $HWNDPARENT, p0, i0, i0, i0, i0, i 0x0027)'
 FunctionEnd
 
