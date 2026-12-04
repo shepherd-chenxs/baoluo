@@ -90,7 +90,7 @@ dialogue-settings.json
 design/
 payload-v141-icon.png
 splash-shot2.png
-# 打包产物（打包目录名带版本号，不在上面 release/ 的规则里）
-release-v*/
+# 打包产物（打包目录名带后缀，如 release-v1.4.3/、release-final/，不在上面 release/ 的规则里）
+release-*/
 # 本机安全扫描配置
 .security/
