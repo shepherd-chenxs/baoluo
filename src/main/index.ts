@@ -20,6 +20,51 @@ protocol.registerSchemesAsPrivileged([
 
 const isDev = process.env.NODE_ENV === "development";
 
+/** 主窗口引用：second-instance 时用它把已有窗口顶到最前面 */
+let mainWindow: BrowserWindow | null = null;
+/** 主窗口是否已完成闪屏交接（还没交接就 show，会露一下白底） */
+let mainWindowRevealed = false;
+
+/** headless 服务进程（由 bridge 拉起）：见下方豁免说明 */
+const isServiceProcess = process.argv.includes("--service");
+
+/**
+ * 单实例锁 —— 桌面图标点第二次不再开第二个宝螺。
+ *
+ * 不加锁的代价不只是"多一个窗口"：两个进程共用同一个 userData，
+ * 设置 / 会话 / 缓存互相覆盖；genieManager 是模块级单例（import 时就建目录、
+ * 起子进程），两份实例会争同一套 python 服务和端口；headless 的 8765 也各起各的。
+ *
+ * 两处刻意豁免：
+ *   · --service —— bridge 只在 8765 不通时才拉起它，这个进程本来就不该有窗口。
+ *     若让它也抢锁，"GUI 在跑、服务没起"这种局面就永远补不上服务（bridge 20 秒超时）。
+ *   · 开发态 —— 开发者常要同时跑 dev 窗口和装好的包，共用一把锁会互相踢掉。
+ *
+ * 注意位置：必须在 setupUserDataDir() 之后调用 —— 锁文件落在当前数据目录里，
+ * 换了数据目录（便携 / 自定义盘）就是另一个实例，符合预期。
+ */
+const gotSingleInstanceLock =
+  isDev || isServiceProcess ? true : app.requestSingleInstanceLock();
+
+if (!gotSingleInstanceLock) {
+  // 已有实例在跑：激活它（见下面的 second-instance），本进程立刻退出
+  app.quit();
+}
+
+/**
+ * 第二个实例被拦下后，由第一个实例收到这个事件 —— 负责把窗口叫回前台。
+ * 用户视角：点了图标就应该回到那个已经在跑的窗口，而不是原地没反应。
+ */
+app.on("second-instance", () => {
+  const win = mainWindow;
+  // 窗口还没建好（正在启动）或已被关掉：启动流程 / activate 会负责，这里不抢
+  if (!win || win.isDestroyed() || !mainWindowRevealed) return;
+  if (win.isMinimized()) win.restore();
+  if (!win.isVisible()) win.show();
+  win.focus();
+  win.moveTop();
+});
+
 /** 窗口/任务栏图标：优先打包资源，其次开发目录下的透明 ICO */
 function resolveWindowIcon(): string | undefined {
   const candidates = [
@@ -248,6 +293,9 @@ function createWindow(): BrowserWindow {
 }
 
 app.whenReady().then(async () => {
+  // 抢锁失败 = 已经有宝螺在跑，本进程上面已 app.quit()，这里什么都不做
+  if (!gotSingleInstanceLock) return;
+
   /*
    * headless 分流（2026-12-03）—— 打包版必须在这里主动转交，否则永远连不上。
    *
@@ -288,10 +336,12 @@ app.whenReady().then(async () => {
 
   const splash = createSplash();
   const win = createWindow();
+  mainWindow = win;
   let revealed = false;
   const reveal = () => {
     if (revealed || win.isDestroyed()) return;
     revealed = true;
+    mainWindowRevealed = true;
     if (!splash.isDestroyed()) {
       fadeWindow(splash, 1, 0, 150, () => {
         if (!splash.isDestroyed()) splash.destroy();
@@ -306,12 +356,19 @@ app.whenReady().then(async () => {
   setTimeout(reveal, 8000);
   win.on("closed", () => {
     if (!splash.isDestroyed()) splash.destroy();
+    // 交给 activate 重建时，别让 second-instance 对着已销毁的窗口操作
+    if (mainWindow === win) {
+      mainWindow = null;
+      mainWindowRevealed = false;
+    }
   });
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       const w = createWindow();
+      mainWindow = w;
       w.once("ready-to-show", () => {
+        mainWindowRevealed = true;
         w.setOpacity(0);
         w.show();
         fadeWindow(w, 0, 1, 200, () => w.focus());
