@@ -5,11 +5,14 @@
 
 !define UN_CLR_WHITE        0xFFFFFF
 !define UN_CLR_DARK         0x1D1D1F
-!define UN_CLR_GRAY         0x5F6672
+!define UN_CLR_GRAY         0x6B6B6B
 !define UN_CLR_CAPTION      0x00FF7A00
 !define UN_CLR_PAGE         0xF7F8FA
 !define UN_CLR_BLUE         0x007AFF
 !define UN_CLR_TRACK        0xE7EAF0
+; SetCtlColors 用 0xRRGGBB（与卸载器其余颜色一致）
+!define UN_CLR_DANGER       0xC8352B  ; 卸载按钮红底
+!define UN_CLR_BTN_BORDER   0xDCDFE3  ; 取消按钮描边灰
 
 Var boloDeleteAppData
 Var boloAppDataCheckbox
@@ -20,6 +23,7 @@ Var UnHeroIconH
 Var UnHeroWord
 Var UnUninstallBtn
 Var UnCancelLink
+Var UnCancelFrame
 Var UnPageDialog
 Var UnBtnMin
 Var UnBtnClose
@@ -235,7 +239,8 @@ Function un.UnOnDragTimer
     ${EndIf}
     Goto un_drag_done
   ${EndIf}
-  IntOp $0 $UnScaleY * 110
+  ; 热区只覆盖图标+标题+说明区（<86u），避免点到勾选框时误拖窗口
+  IntOp $0 $UnScaleY * 86
   IntOp $0 $0 / 1000
   ${If} $9 < 0
   ${OrIf} $9 > $0
@@ -290,51 +295,79 @@ Function un.UnConfirmPage
   Pop $UnMainBg
   SetCtlColors $UnMainBg "${UN_CLR_WHITE}" "${UN_CLR_WHITE}"
 
-  ${NSD_CreateIcon} 143u 24u 44u 44u ""
+  ; 图标：左侧，与文字块横排（产品图标 app.ico，来自 MUI_ICON = build/icon.ico）
+  ${NSD_CreateIcon} 28u 34u 48u 48u ""
   Pop $UnHeroIcon
-  StrCpy $0 44
+  StrCpy $0 48
   Call un.UnUX
   Push $1
   Call un.UnLoadIcon
   Pop $UnHeroIconH
   SendMessage $UnHeroIcon 0x0170 $UnHeroIconH 0
   SetCtlColors $UnHeroIcon "" "${UN_CLR_WHITE}"
-  nsDialogs::CreateControl STATIC "${WS_CHILD}|${WS_VISIBLE}|${SS_CENTER}|${SS_CENTERIMAGE}" 0 0u 70u 331u 24u "卸载宝螺"
+
+  ; 标题：图标右侧，默认 STATIC 即左对齐
+  nsDialogs::CreateControl STATIC "${WS_CHILD}|${WS_VISIBLE}|${SS_CENTERIMAGE}" 0 88u 36u 210u 26u "卸载宝螺"
   Pop $UnHeroWord
   SendMessage $UnHeroWord ${WM_SETFONT} $UnBigFont 0
   SetCtlColors $UnHeroWord "${UN_CLR_DARK}" "${UN_CLR_WHITE}"
 
-  ; 一句短说明，解释默认保留数据；是否清除由下面勾选框决定
-  nsDialogs::CreateControl STATIC "${WS_CHILD}|${WS_VISIBLE}|${SS_CENTER}|${SS_CENTERIMAGE}" 0 30u 112u 271u 14u "应用数据将保留，可随时重新安装。"
+  ; 说明：左对齐，默认保留数据；是否清除由下面勾选框决定
+  nsDialogs::CreateControl STATIC "${WS_CHILD}|${WS_VISIBLE}|${SS_CENTERIMAGE}" 0 88u 68u 230u 16u "应用数据将保留，可随时重新安装。"
   Pop $0
   SendMessage $0 ${WM_SETFONT} $UnBodyFont 0
   SetCtlColors $0 "${UN_CLR_GRAY}" "${UN_CLR_WHITE}"
 
-  ${NSD_CreateCheckbox} 95u 140u 140u 14u "清除应用数据"
+  ; 勾选框：默认不勾，与“数据将保留”一致
+  ${NSD_CreateCheckbox} 88u 88u 160u 16u "清除应用数据"
   Pop $boloAppDataCheckbox
   SendMessage $boloAppDataCheckbox ${WM_SETFONT} $UnBodyFont 0
   SetCtlColors $boloAppDataCheckbox "${UN_CLR_DARK}" "${UN_CLR_WHITE}"
 
-  nsDialogs::CreateControl STATIC "${WS_CHILD}|${WS_VISIBLE}|${SS_CENTER}|${SS_CENTERIMAGE}|${SS_NOTIFY}" 0 110u 160u 111u 24u "卸载"
-  Pop $UnUninstallBtn
-  SendMessage $UnUninstallBtn ${WM_SETFONT} $UnMidFont 0
-  SetCtlColors $UnUninstallBtn "${UN_CLR_WHITE}" "${UN_CLR_DARK}"
-  ${NSD_OnClick} $UnUninstallBtn un.UnConfirmBtnClick
-  StrCpy $0 111
+  ; 取消按钮（左）：外圈描边 + 内层白底，与卸载按钮等大
+  nsDialogs::CreateControl STATIC "${WS_CHILD}|${WS_VISIBLE}|${SS_CENTER}|${SS_CENTERIMAGE}" 0 115u 150u 88u 30u ""
+  Pop $UnCancelFrame
+  SetCtlColors $UnCancelFrame "${UN_CLR_BTN_BORDER}" "${UN_CLR_BTN_BORDER}"
+  StrCpy $0 88
   Call un.UnUX
   StrCpy $R6 $1
-  StrCpy $0 24
+  StrCpy $0 30
   Call un.UnUY
   StrCpy $R7 $1
-  IntOp $R8 $R7 / 2
+  IntOp $R8 $R7 / 5
   System::Call 'gdi32::CreateRoundRectRgn(i 0, i 0, i $R6, i $R7, i $R8, i $R8) p .r8'
-  System::Call 'user32::SetWindowRgn(p $UnUninstallBtn, p $8, i 1)'
+  System::Call 'user32::SetWindowRgn(p $UnCancelFrame, p $8, i 1)'
 
-  nsDialogs::CreateControl STATIC "${WS_CHILD}|${WS_VISIBLE}|${SS_CENTER}|${SS_CENTERIMAGE}|${SS_NOTIFY}" 0 232u 164u 44u 16u "取消"
+  nsDialogs::CreateControl STATIC "${WS_CHILD}|${WS_VISIBLE}|${SS_CENTER}|${SS_CENTERIMAGE}|${SS_NOTIFY}" 0 116u 151u 86u 28u "取消"
   Pop $UnCancelLink
-  SendMessage $UnCancelLink ${WM_SETFONT} $UnBodyFont 0
+  SendMessage $UnCancelLink ${WM_SETFONT} $UnMidFont 0
   SetCtlColors $UnCancelLink "${UN_CLR_GRAY}" "${UN_CLR_WHITE}"
   ${NSD_OnClick} $UnCancelLink un.UnCancelClick
+  StrCpy $0 86
+  Call un.UnUX
+  StrCpy $R6 $1
+  StrCpy $0 28
+  Call un.UnUY
+  StrCpy $R7 $1
+  IntOp $R8 $R7 / 5
+  System::Call 'gdi32::CreateRoundRectRgn(i 0, i 0, i $R6, i $R7, i $R8, i $R8) p .r8'
+  System::Call 'user32::SetWindowRgn(p $UnCancelLink, p $8, i 1)'
+
+  ; 卸载按钮（右）：红底白字，与取消按钮等大
+  nsDialogs::CreateControl STATIC "${WS_CHILD}|${WS_VISIBLE}|${SS_CENTER}|${SS_CENTERIMAGE}|${SS_NOTIFY}" 0 215u 150u 88u 30u "卸载"
+  Pop $UnUninstallBtn
+  SendMessage $UnUninstallBtn ${WM_SETFONT} $UnMidFont 0
+  SetCtlColors $UnUninstallBtn "${UN_CLR_WHITE}" "${UN_CLR_DANGER}"
+  ${NSD_OnClick} $UnUninstallBtn un.UnConfirmBtnClick
+  StrCpy $0 88
+  Call un.UnUX
+  StrCpy $R6 $1
+  StrCpy $0 30
+  Call un.UnUY
+  StrCpy $R7 $1
+  IntOp $R8 $R7 / 5
+  System::Call 'gdi32::CreateRoundRectRgn(i 0, i 0, i $R6, i $R7, i $R8, i $R8) p .r8'
+  System::Call 'user32::SetWindowRgn(p $UnUninstallBtn, p $8, i 1)'
 
   nsDialogs::CreateControl STATIC "${WS_CHILD}|${WS_VISIBLE}|${SS_CENTER}|${SS_CENTERIMAGE}|${SS_NOTIFY}" 0 279u 2u 24u 16u "−"
   Pop $UnBtnMin
