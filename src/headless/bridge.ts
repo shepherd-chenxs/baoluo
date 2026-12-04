@@ -61,6 +61,17 @@ async function ensureService(): Promise<void> {
     windowsHide: true,
   });
   child.unref();
+  // 测试隔离用：把 detached 服务的 PID 落到指定文件，测试收尾时按 PID 杀整棵进程树。
+  // 不设这个变量就完全不写盘 —— 正常的连接器场景没有任何副作用。
+  const pidFile = process.env.BAOLUO_MCP_PID_FILE?.trim();
+  if (pidFile) {
+    try {
+      fs.mkdirSync(path.dirname(pidFile), { recursive: true });
+      fs.writeFileSync(pidFile, String(child.pid), "utf8");
+    } catch (e) {
+      console.error(`[baoluo-bridge] 写服务 PID 失败（可忽略）: ${String(e)}`);
+    }
+  }
   const deadline = Date.now() + 20_000;
   while (Date.now() < deadline) {
     if (await health()) return;
