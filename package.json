@@ -37,8 +37,6 @@
     "dist": "npm run build && electron-builder",
     "test:genie": "node scripts/test-genie-install-env.cjs",
     "test:genie-bg": "node scripts/test-genie-background.cjs",
-    "test:convert": "electron scripts/test-voice-convert.cjs",
-    "test:convert-clone": "electron scripts/test-voice-convert-clone.cjs",
     "test:narration": "electron scripts/test-narration-narrators.cjs",
     "test:doubao": "node scripts/test-doubao-drawer-runner.cjs",
     "test:doubao-migrate": "node scripts/test-doubao-migrate-runner.cjs",

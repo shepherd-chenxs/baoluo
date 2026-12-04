@@ -1,9 +1,9 @@
 /**
- * clone-voice — 克隆音色的公共辅助（语音合成 / 变声器 / 视频生成共用）。
+ * clone-voice — 克隆音色的公共辅助（语音合成 / 视频生成共用）。
  *
  * 这里只做三件事：把 `clone:<id>` 音色值解析成配置里的 CloneVoice、
  * 把用户选的模型目录纠正成 Genie 真正要的那一层、用本地 Genie 服务合成一句。
- * 之前这些逻辑写在 ipc.ts 里，变声器要用时会被迫重复一份，所以抽出来。
+ * 之前这些逻辑写在 ipc.ts 里，多个合成入口要用时会被迫重复一份，所以抽出来。
  */
 import fs from "node:fs";
 import path from "node:path";

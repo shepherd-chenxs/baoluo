@@ -41,19 +41,10 @@ check("主题 → 没有链接", !topicOnly.params.link);
 const narration = parseInstruction("做一条图文解说，讲职场焦虑");
 check("图文解说 → narration-video", narration.intent === "narration-video", narration.intent);
 
-// 6. 本地文件 + 变声
-const voice = parseInstruction("把 D:\\素材\\口播.mp3 变声，换成晓晓");
-check("文件+变声 → voice-convert", voice.intent === "voice-convert", voice.intent);
-check("文件+变声 → 路径取到", voice.params.inputPath === "D:\\素材\\口播.mp3", voice.params.inputPath);
-
-// 7. 说了动作但缺输入：不能瞎建卡
+// 6. 说了动作但缺输入：不能瞎建卡
 const noLink = parseInstruction("帮我下载一下这个视频");
 check("缺链接 → unknown", noLink.intent === "unknown", noLink.intent);
 check("缺链接 → missing 提示链接", noLink.missing.includes("链接"));
-
-const noFile = parseInstruction("帮我变声");
-check("缺文件 → unknown", noFile.intent === "unknown", noFile.intent);
-check("缺文件 → missing 提示文件", noFile.missing.includes("音视频文件"));
 
 // 8. 光给文件、没说干什么 → 问一句，而不是猜
 const fileOnly = parseInstruction("C:\\Users\\me\\Desktop\\test.wav");
@@ -124,12 +115,6 @@ check(
   kinds(topicSteps)
 );
 
-const vcSteps = buildSteps(parseInstruction("把 D:\\素材\\口播.mp3 变声"));
-check("变声剧本 = 一步到位", kinds(vcSteps) === "voice-convert", kinds(vcSteps));
-check(
-  "变声那步带上了源文件路径",
-  vcSteps[0].params.some((p) => p.key === "inputPath" && p.value === "D:\\素材\\口播.mp3")
-);
 check(
   "「角色与画面」那步要你选两张人物图",
   linkedDialogueSteps[4].params.filter((p) => p.type === "image").length === 2,
@@ -190,8 +175,8 @@ check(
 );
 check("@图文 职场焦虑 → narration-video", parseInstruction("@图文 职场焦虑").intent === "narration-video");
 check(
-  "@变声 + 文件 → voice-convert",
-  parseInstruction("@变声 D:\\素材\\口播.mp3").intent === "voice-convert"
+  "@识别 + 文件 → asr",
+  parseInstruction("@识别 D:\\素材\\口播.mp3").intent === "asr"
 );
 check(
   "@热点 也走图文解说那条（界面会拦下来先弹榜单）",
@@ -273,9 +258,9 @@ check("AI 意图 → 卡片文案与规则同构", viaIntent.summary === parseBy
 // AI 判 download 但没链接 → 该给「缺链接」而不是硬建卡
 const dlNoLink = resultForIntent("download", { topic: "", link: null, filePath: null });
 check("AI 判 download 但缺链接 → unknown + 提示", dlNoLink.intent === "unknown" && dlNoLink.missing.includes("链接"));
-// AI 判 voice-convert 但没文件 → 同样缺输入
-const vcNoFile = resultForIntent("voice-convert", { topic: "", link: null, filePath: null });
-check("AI 判变声但缺文件 → unknown + 提示", vcNoFile.intent === "unknown" && vcNoFile.missing.includes("音视频文件"));
+// AI 判 asr 但没文件 → 同样缺输入
+const asrIntentNoFile = resultForIntent("asr", { topic: "", link: null, filePath: null });
+check("AI 判识别但缺文件 → unknown + 提示", asrIntentNoFile.intent === "unknown" && asrIntentNoFile.missing.includes("音视频文件"));
 // AI 判 narration 带链接 → 和规则同一条链
 const narLink = resultForIntent("narration-video", { topic: "职场", link: "https://v.douyin.com/x/", filePath: null });
 check("AI 判图文解说带链接 → 走解说链", narLink.intent === "narration-video" && narLink.params.link === "https://v.douyin.com/x/");
