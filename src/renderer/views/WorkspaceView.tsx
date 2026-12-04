@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { AgentApi, ConversationApi, RecordsApi } from "../../preload";
 import type { AgentParam, AgentStep, AgentTask } from "../../shared/agent-types";
-import type { ConversationMessage, ConversationSummary } from "../../shared/conversation-types";
+import type { ConversationDraft, ConversationMessage, ConversationSummary } from "../../shared/conversation-types";
 import type { HotItem, HotSource } from "../../shared/storyboard-types";
 import type { TemplateConfig } from "../../shared/dialogue-types";
 import type { WorkRecordSummary } from "../../shared/record-types";
@@ -135,6 +135,111 @@ function StepVideo({ path, kind }: { path: string; kind?: "video" | "audio" | "t
   );
 }
 
+/**
+ * 执行草案卡：长在对话流里的一张「准备这样做」。
+ *
+ * 三个状态不换组件，只在原地改长相：
+ *   pending   → 摆几行方案 + 确认执行 / 再聊聊
+ *   confirmed → 收成一句「已开工」，入口交给同一行下面的结果卡
+ *   dismissed → 收成一句「先不做」，方案还留着（用户回头能想起来当时差点做什么）
+ *
+ * 为什么不做可编辑：第一版先验证"聊 → 看一眼 → 确认"这条链顺不顺。
+ * 字段能就地改要配一整套控件和校验，等这条链站住了再上。
+ */
+function DraftCard({
+  draft,
+  busy,
+  stale,
+  onConfirm,
+  onDismiss,
+  onOpen,
+}: {
+  draft: ConversationDraft;
+  busy: boolean;
+  /**
+   * 是不是"落在后面的那张"：数据里可能还写着 pending（比如老版本存的），
+   * 但它已经不被最新一版代表了——这时候不能给按钮，给了就会点乱。
+   */
+  stale?: boolean;
+  onConfirm: () => void;
+  onDismiss: () => void;
+  /** 已开工的那种：点一下回右边看进度 */
+  onOpen?: () => void;
+}) {
+  const missing = draft.missing ?? [];
+  const blocked = missing.length > 0;
+  if (draft.status === "confirmed") {
+    /* 确认之后就收成一条窄带：它已经变成右边那张卡了，再摆一遍方案只会占地方 */
+    return (
+      <button type="button" className="ws-draft done" onClick={onOpen} title="回到右边看这一步的进度">
+        <span className="ws-draft-dot ok" aria-hidden="true" />
+        <span className="ws-draft-done-text">{draft.goal}</span>
+        <span className="ws-draft-hint">已开工 ›</span>
+      </button>
+    );
+  }
+  if (draft.status === "dismissed" || draft.status === "superseded" || stale) {
+    return (
+      <div className="ws-draft done">
+        <span className="ws-draft-dot" aria-hidden="true" />
+        <span className="ws-draft-done-text">{draft.goal}</span>
+        <span className="ws-draft-hint">
+          {draft.status === "dismissed" ? "这版没做" : "已被后面的话取代"}
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className="ws-draft">
+      <div className="ws-draft-head">
+        <span className="ws-draft-title">准备这样做</span>
+        <span className="ws-draft-hint">确认之后才动手</span>
+      </div>
+      <div className="ws-draft-row">
+        <span className="ws-draft-label">目标</span>
+        <span className="ws-draft-value">{draft.goal}</span>
+      </div>
+      <div className="ws-draft-row">
+        <span className="ws-draft-label">产物</span>
+        <span className="ws-draft-value">{draft.deliverable}</span>
+      </div>
+      {draft.params.length > 0 && (
+        <div className="ws-draft-row">
+          <span className="ws-draft-label">参数</span>
+          <span className="ws-draft-tags">
+            {draft.params.map((p) => (
+              <span key={p.label} className="ws-draft-tag">
+                {p.label} {p.value}
+              </span>
+            ))}
+          </span>
+        </div>
+      )}
+      {draft.notDo && (
+        <div className="ws-draft-row">
+          <span className="ws-draft-label">不做</span>
+          <span className="ws-draft-value">{draft.notDo}</span>
+        </div>
+      )}
+      {blocked && <div className="ws-draft-warn">还缺：{missing.join("、")}——补上再执行。</div>}
+      <div className="ws-draft-actions">
+        <button type="button" className="ws-draft-btn ghost" onClick={onDismiss} disabled={busy}>
+          再聊聊
+        </button>
+        <button
+          type="button"
+          className="ws-draft-btn primary"
+          onClick={onConfirm}
+          disabled={busy || blocked}
+          title={blocked ? "还缺输入，先补上" : "按这版开工"}
+        >
+          {busy ? "建卡中…" : "确认执行"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function statusText(t: AgentTask): string {
   switch (t.status) {
     case "running":
@@ -214,9 +319,9 @@ const FEATURE_PLUGIN: Record<string, PluginKey> = {
 interface WorkspaceViewProps {
   /** 左栏顶部的导航块（App 传下来的 SideNav）：任务列表收起时它也必须在 */
   nav?: ReactNode;
-  /** 入口页形态（默认 false）：true 时整页只摆插件卡片，对话/任务区要点「＋ 新建任务」才进 */
+  /** 工作台形态（默认 false = 宝螺助手会话形态）：true 时整页只摆插件卡片，没有会话列表 */
   home?: boolean;
-  /** 从入口页进对话形态（App 把 home 置 false） */
+  /** 从工作台进会话形态（App 切到「宝螺助手」） */
   onLeaveHome?: () => void;
   /** 左栏任务列表是否显示（开关在顶部条左端，状态在 App）：false 时对话区摊满 */
   listShown?: boolean;
@@ -309,7 +414,16 @@ export default function WorkspaceView({
   const [attachments, setAttachments] = useState<string[]>([]);
   const [attachUrls, setAttachUrls] = useState<Record<string, string>>({});
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
+  /**
+   * 这一轮在等什么：chat = 等我回话，draft = 等我把方案整理出来。
+   * 只有一个值——同一时刻只可能有一件事在等（沟通和执行都是点完就等一句）。
+   */
+  const [pending, setPending] = useState<"chat" | "draft" | null>(null);
+  /** 正在建卡的那张草案（按草案 id）：防止连点两次确认建出两张卡 */
+  const [draftBusy, setDraftBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** 鼠标停在报错浮层上时暂停自动收起——话没读完别给它弹走 */
+  const [errorHover, setErrorHover] = useState(false);
   const [busy, setBusy] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [mediaUrl, setMediaUrl] = useState("");
@@ -330,8 +444,24 @@ export default function WorkspaceView({
   /** 删除确认框：左栏任务行的 ✕ 先问一句再删 */
   const [confirmDialog, confirmDelete] = useConfirm();
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const bubblesRef = useRef<HTMLDivElement | null>(null);
+  /**
+   * 对话流是不是贴在底部。
+   *
+   * 只在贴底时跟着新消息往下走：用户正在往上翻旧对话（或看跑片进度）时被拽回底部，
+   * 比"新消息看不见"更烦人。切会话/自己发消息会强制置回 true。
+   */
+  const stickBottom = useRef(true);
 
   const activeTask = tasks.find((t) => t.id === activeId) ?? null;
+  /**
+   * 还挂着待确认的草案 = 输入栏的闸门。
+   *
+   * 只认**最后**那一版：历史数据里可能躺着多张 pending，只有最新那张配得上按钮，
+   * 其余按"已被后面的话取代"画（不然一屏好几个「确认执行」，点哪张都像按错）。
+   */
+  const pendingDraftMsg = [...convMessages].reverse().find((m) => m.draft?.status === "pending") ?? null;
+  const pendingDraft = pendingDraftMsg?.draft ?? null;
   const running = busy || activeTask?.status === "running";
   /**
    * **这张卡自己**在不在跑。
@@ -653,6 +783,8 @@ export default function WorkspaceView({
       setActiveConvId(conv.id);
       activeConvIdRef.current = conv.id;
       setConvMessages(conv.messages);
+      // 换了一条会话：从头往下看，别带着上一条的"用户翻到一半"的状态
+      stickBottom.current = true;
       // 临时播报属于上一轮，别串到这条会话里
       setBubbles([]);
       const lastTaskId = conv.taskIds.length ? conv.taskIds[conv.taskIds.length - 1] : null;
@@ -684,6 +816,7 @@ export default function WorkspaceView({
     setConvMessages([]);
     setBubbles([]);
     setActiveId(null);
+    stickBottom.current = true;
     if (!panelOpen) onTogglePanel?.();
   }
 
@@ -693,8 +826,14 @@ export default function WorkspaceView({
    */
   async function pushMessage(
     convId: string,
-    msg: { role: "user" | "assistant"; text: string; images?: string[]; taskId?: string }
-  ): Promise<void> {
+    msg: {
+      role: "user" | "assistant";
+      text: string;
+      images?: string[];
+      taskId?: string;
+      draft?: ConversationDraft;
+    }
+  ): Promise<ConversationMessage | null> {
     const local: ConversationMessage = {
       id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       at: Date.now(),
@@ -702,6 +841,7 @@ export default function WorkspaceView({
       text: msg.text,
       images: msg.images,
       taskId: msg.taskId,
+      draft: msg.draft,
     };
     setConvMessages((prev) => [...prev, local]);
     try {
@@ -710,9 +850,152 @@ export default function WorkspaceView({
         // 以落盘的为准（id/时间由主进程给），顺带更新左栏的时间与摘要
         if (conv.id === activeConvIdRef.current) setConvMessages(conv.messages);
         void refreshConvs();
+        // 落盘后的那条：草案卡要拿它的 id 去改状态
+        return conv.messages[conv.messages.length - 1] ?? null;
       }
     } catch {
       /* 内存里那条还在，这一轮照跑 */
+    }
+    return null;
+  }
+
+  /**
+   * 备好一条会话并把这句话落进去：没有会话就开一条（第一句话顺便给它起标题）。
+   * 沟通和执行都要走这一步，抽出来免得两处各写一份。
+   */
+  async function ensureConv(
+    shown: string,
+    bubble?: { text: string; images?: string[] }
+  ): Promise<string | null> {
+    let convId = activeConvIdRef.current;
+    if (!convId) {
+      try {
+        const conv = await window.conv.create(shown);
+        convId = conv.id;
+        setActiveConvId(conv.id);
+        activeConvIdRef.current = conv.id;
+        setConvMessages([]);
+        void refreshConvs();
+      } catch {
+        /* 会话开不出来也别挡着聊：这一轮只在界面上 */
+      }
+    }
+    if (convId) {
+      /* 点「执行」时输入框可能是空的（纯按上文总结）——那就别往会话里塞一条空消息 */
+      if (shown.trim() || bubble?.images?.length) {
+        await pushMessage(convId, { role: "user", text: shown, images: bubble?.images });
+      }
+    } else {
+      setBubbles((prev) => [...prev, { role: "user", text: shown, images: bubble?.images }]);
+    }
+    return convId;
+  }
+
+  /**
+   * 又往下走了（聊天 / 重新出方案 / 点热点建卡）：把还挂着的待确认草案作废。
+   *
+   * 输入栏那边已经锁住主要路径了，这里是兜底——热点榜单、@点名这些入口不经过输入栏，
+   * 留着旧卡就又能点出第二张卡来。
+   */
+  async function dropPendingDrafts(convId: string | null): Promise<void> {
+    if (!convId) return;
+    try {
+      const conv = await window.conv.expireDrafts(convId);
+      if (conv && conv.id === activeConvIdRef.current) setConvMessages(conv.messages);
+    } catch {
+      /* 作废不掉不影响这一轮 */
+    }
+  }
+
+  /** 沟通回路（默认）：拿上下文回一句话，不建卡、不跑任何东西 */
+  async function doChat(shown: string, bubble?: { text: string; images?: string[] }): Promise<void> {
+    setError(null);
+    const convId = await ensureConv(shown, bubble);
+    await dropPendingDrafts(convId);
+    setPending("chat");
+    try {
+      const reply = await window.agent.chat({ convId, text: shown });
+      if (convId) await pushMessage(convId, { role: "assistant", text: reply });
+      else setBubbles((prev) => [...prev, { role: "bot", text: reply }]);
+    } catch (e: unknown) {
+      /*
+       * 没配模型是这块最常见的错：不能只甩一句 HTTP 报错，
+       * 得说清去哪儿补——不然用户会以为"聊天"这个功能是坏的。
+       */
+      const said = `我这边还没有能说话的模型。到「设置 → AI 服务」选一家填个 Key（本机的 Magpie 网关、词元驿站都行），填完再跟我说一遍。\n\n（原始报错：${errText(e)}）`;
+      if (convId) await pushMessage(convId, { role: "assistant", text: said });
+      else setBubbles((prev) => [...prev, { role: "bot", text: said }]);
+    } finally {
+      setPending(null);
+    }
+  }
+
+  /** 执行（一次性动作）：把这段对话压成一张草案，只出方案，确认了才动手 */
+  async function doDraft(shown: string, bubble?: { text: string; images?: string[] }): Promise<void> {
+    setError(null);
+    const convId = await ensureConv(shown, bubble);
+    await dropPendingDrafts(convId);
+    setPending("draft");
+    try {
+      const r = await window.agent.draft({ convId, text: shown });
+      const said = r.draft
+        ? ""
+        : r.note ?? "这段还落不成一件我能干的活。想往哪儿走，跟我说一句。";
+      if (convId) await pushMessage(convId, { role: "assistant", text: said, draft: r.draft ?? undefined });
+      else setBubbles((prev) => [...prev, { role: "bot", text: said }]);
+    } catch (e: unknown) {
+      setError(errText(e));
+    } finally {
+      setPending(null);
+    }
+  }
+
+  /** 确认草案 → 建卡开跑。按草案定好的链路建，界面不做二次判断 */
+  async function confirmDraft(m: ConversationMessage, convId: string): Promise<void> {
+    const d = m.draft;
+    if (!d || d.status !== "pending" || (d.missing?.length ?? 0) > 0) return;
+    setDraftBusy(d.id);
+    setError(null);
+    try {
+      const r = await window.agent.confirmDraft({ instruction: m.text || d.goal, draft: d });
+      if (!r.task) {
+        setError("这版方案没法直接开工，缺的输入先补上，或者再聊一句。");
+        return;
+      }
+      const task = r.task;
+      applyTask(task);
+      setActiveId(task.id);
+      // 建卡了就把操作区拉回来：卡在右边才有进度可看
+      if (!panelOpen) onTogglePanel?.();
+      await window.conv.bindTask({ convId, taskId: task.id });
+      await window.conv.patchMessage({
+        convId,
+        messageId: m.id,
+        draft: { ...d, status: "confirmed", taskId: task.id },
+      });
+      const conv = await window.conv.get(convId);
+      if (conv) setConvMessages(conv.messages);
+      const said = hasAutoSteps(task) ? autoRunHint(task) : "卡建好了，在右边，看一遍再点执行。";
+      await pushMessage(convId, { role: "assistant", text: said, taskId: task.id });
+      await autoRun(task);
+    } catch (e: unknown) {
+      setError(errText(e));
+    } finally {
+      setDraftBusy(null);
+    }
+  }
+
+  /** 再聊聊：这版方案作废（留着当痕迹），人回到对话里继续说 */
+  async function dismissDraft(m: ConversationMessage, convId: string): Promise<void> {
+    const d = m.draft;
+    if (!d || d.status !== "pending") return;
+    try {
+      await window.conv.patchMessage({ convId, messageId: m.id, draft: { ...d, status: "dismissed" } });
+      const conv = await window.conv.get(convId);
+      if (conv) setConvMessages(conv.messages);
+      await pushMessage(convId, { role: "assistant", text: "行，这版先不做。哪里要改，跟我说。" });
+    } catch (e: unknown) {
+      setError(errText(e));
     }
   }
 
@@ -763,6 +1046,32 @@ export default function WorkspaceView({
       setError(errText(e));
     }
   }
+
+  /**
+   * 新消息 / 新播报上屏后，把对话流带到最新一条。
+   *
+   * 依赖里带 pending：一次回复是"先冒一个『在想…』、再换成正文"，两步都得贴底，
+   * 不然灰气泡会吊在可视区外——看起来就像"发了没反应"。
+   * 用 rAF 延一帧：气泡是这一步才挂进 DOM 的，同帧量 scrollHeight 会少算最后一条。
+   */
+  useEffect(() => {
+    const el = bubblesRef.current;
+    if (!el || !stickBottom.current) return;
+    const raf = requestAnimationFrame(() => {
+      el.scrollTop = el.scrollHeight;
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [convMessages, bubbles, pending]);
+
+  /**
+   * 报错浮层自己收：6 秒后消失，鼠标停在上面时不计时。
+   * 以前这条是塞在输入框下面的实心条，一出来就把输入框顶上去——发一句话整个界面跳一下。
+   */
+  useEffect(() => {
+    if (!error || errorHover) return;
+    const t = window.setTimeout(() => setError(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [error, errorHover]);
 
   useEffect(() => {
     void (async () => {
@@ -919,6 +1228,8 @@ export default function WorkspaceView({
       }
     }
     if (convId) {
+      // 走热点/点名这种"直接干活"的入口：旧草案一并作废，别留一张还能点的卡
+      await dropPendingDrafts(convId);
       await pushMessage(convId, { role: "user", text: shown, images: bubble?.images });
     } else {
       setBubbles((prev) => [...prev, { role: "user", text: shown, images: bubble?.images }]);
@@ -968,18 +1279,54 @@ export default function WorkspaceView({
     }
   }
 
-  async function send(): Promise<void> {
+  /**
+   * 发送。两个按钮走两条路，**按下去就算数，不记"当前模式"**：
+   *
+   *   run=false（沟通，默认）→ 正常接话；只有话里带 @点名 才直接建卡
+   *   run=true（执行，一次性）→ 把上面聊的压成一张草案，看一眼再确认
+   *
+   * 为什么 @点名 还能直通建卡：那是老用户最短的路（贴链接、@对话 主题），
+   * 逼他多按一次"执行"只是把顺手变成绕路。
+   */
+  async function send(run = false): Promise<void> {
+    /*
+     * 待确认的草案是一道闸门：没定之前不让往下发。
+     * 不锁的话，一屏上会堆出好几版方案，每版都带「确认执行」——点哪张都像自己按错了。
+     * 出口只有两个，都在那张卡上：确认执行 / 再聊聊。
+     */
+    if (pendingDraft) {
+      setError("上面那版方案还没定：先点「确认执行」或者「再聊聊」，我再接着往下走。");
+      return;
+    }
     const text = input.trim();
-    if (!text && attachments.length === 0) return;
+    if (!text && attachments.length === 0) {
+      if (!run) return;
+      // 空着点「执行」：有会话就按上文总结，没上文就直说要先有句话
+      if (!activeConvIdRef.current) {
+        setError("先说一句想做什么，比如「做一期讲加班的竖屏对话」，我才能整理成方案。");
+        return;
+      }
+    }
     // 有图时：气泡里回显缩略图 + 原文，指令尾部带上路径——任务卡（和后面的流程）能拿到它们；
     // 纯文本链路暂时"看得见用不上"，图片的深语义（选作某镜头配图等）后面再接
     const imgs = attachments;
     setInput("");
     setAttachments([]);
-    await createFrom(imgs.length ? `${text}\n（附图 ${imgs.length} 张：${imgs.join("；")}）` : text, undefined, {
-      text,
-      images: imgs.length ? [...imgs] : undefined,
-    });
+    // 刚发完消息：不管刚才翻到哪，都该看着自己这句话和它的回复
+    stickBottom.current = true;
+    const shown = imgs.length ? `${text}\n（附图 ${imgs.length} 张：${imgs.join("；")}）` : text;
+    const bubble = { text, images: imgs.length ? [...imgs] : undefined };
+
+    if (run) {
+      await doDraft(shown, bubble);
+      return;
+    }
+    // @点名 = 明确要干活（老路直接建卡）；其余一律先聊
+    if (MENTIONS.some((m) => m.insert && text.includes(m.insert.trim()))) {
+      await createFrom(shown, undefined, bubble);
+      return;
+    }
+    await doChat(shown, bubble);
   }
 
   /** 拉榜单：源只取一次，之后切源只重拉列表 */
@@ -1440,7 +1787,7 @@ export default function WorkspaceView({
   };
 
   /*
-   * 左栏列表块：入口页和对话形态共用。
+   * 左栏会话列表：只在宝螺助手（会话形态）里有。
    * 列的是**会话**（一件事一条）——以前列任务卡，同一个主题重发一次就多一条一样的，
    * 中间聊两句想法也各占一行，越用越像日志。＋ = 新开一件事。
    */
@@ -1490,14 +1837,10 @@ export default function WorkspaceView({
     </>
   );
 
-  /* ---------- 入口页形态：左侧导航 + 任务列表（+号新建），右侧只摆插件卡片 ---------- */
+  /* ---------- 工作台形态：整页只摆插件卡片（会话已经拆去「宝螺助手」页） ---------- */
   if (home) {
     return (
       <div className="ws ws-home-wrap">
-        <aside className="ws-list">
-          {nav}
-          {taskListBlock}
-        </aside>
         <main className="ws-home">
           <h2 className="ws-home-title">工作台</h2>
           {PLUGIN_GROUPS.map((g) => {
@@ -1554,8 +1897,10 @@ export default function WorkspaceView({
       <main className="ws-main">
         {!activeTask ? (
           <div className="ws-empty">
-            <p className="subtitle">贴一条视频链接、给一个主题，或者点输入框左下角的「＋」点名要干什么。</p>
-            <p className="status">我会把它拆成几步摆在这儿，跑之前你还能改参数。</p>
+            <p className="subtitle">先说你想做什么，我们聊清楚。</p>
+            <p className="status">
+              想好了点输入框右下角的「执行」，我把聊出来的整理成一版方案，你确认了我再动手。
+            </p>
           </div>
         ) : (
           <>
@@ -1776,14 +2121,38 @@ export default function WorkspaceView({
       )}
 
       <aside className="ws-chat">
-        <div className="ws-bubbles">
+        <div
+          className="ws-bubbles"
+          ref={bubblesRef}
+          onScroll={() => {
+            const el = bubblesRef.current;
+            if (!el) return;
+            // 离底 60px 以内都算"贴着底"：手指滑回去时不用精确到像素
+            stickBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+          }}
+        >
           {/* 会话里落过盘的消息：你说的话、我回的、以及每一轮产出的「结果卡」 */}
           {convMessages.map((m) =>
             m.role === "assistant" ? (
               <div key={m.id} className="ws-row bot">
                 <img className="ws-chat-avatar" src={tianluAvatar} alt="田螺姑娘" />
                 <div className="ws-bubble-col">
-                  {m.text ? <div className="ws-bubble bot">{m.text}</div> : null}
+                  {/* 草案卡自己就是一条消息：有它就不再画文字气泡（正文本来就是空的） */}
+                  {m.draft ? (
+                    <DraftCard
+                      draft={m.draft}
+                      busy={draftBusy === m.draft.id}
+                      stale={m.id !== pendingDraftMsg?.id}
+                      onConfirm={() => void confirmDraft(m, activeConvId ?? "")}
+                      onDismiss={() => void dismissDraft(m, activeConvId ?? "")}
+                      onOpen={() => {
+                        const tid = m.draft?.taskId;
+                        if (tid) void openTaskById(tid);
+                      }}
+                    />
+                  ) : m.text ? (
+                    <div className="ws-bubble bot">{m.text}</div>
+                  ) : null}
                   {m.taskId ? (
                     <button
                       type="button"
@@ -1841,6 +2210,16 @@ export default function WorkspaceView({
                 {b.text}
               </div>
             )
+          )}
+          {/* 等回话 / 等方案：一句就够，别转圈转到人以为卡死 */}
+          {pending && (
+            <div className="ws-row bot">
+              <img className="ws-chat-avatar" src={tianluAvatar} alt="田螺姑娘" />
+              <div className="ws-bubble bot ws-thinking">
+                <span className="ws-thinking-dot" aria-hidden="true" />
+                {pending === "draft" ? "我把刚才聊的整理成一版方案…" : "在想…"}
+              </div>
+            </div>
           )}
         </div>
         {hotOpen && (
@@ -2027,7 +2406,7 @@ export default function WorkspaceView({
             ref={inputRef}
             value={input}
             rows={4}
-            placeholder="直接贴链接 / 说主题（Enter 发送，Shift+Enter 换行）"
+            placeholder="说说你想做什么…（Enter 发送，Shift+Enter 换行）"
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
               // 回车发送、Shift+回车换行（和聊天工具一致）
@@ -2037,33 +2416,56 @@ export default function WorkspaceView({
               }
             }}
           />
-          <button
-            className="ws-send"
-            onClick={() => void send()}
-            disabled={!input.trim()}
-            aria-label="发送"
-            title="发送（Enter）"
-          >
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M12 19V5" />
-              <path d="m5 12 7-7 7 7" />
-            </svg>
-          </button>
-        </div>
-        {error && (
-          <div className="error ws-error">
-            <span className="ws-error-text">{error}</span>
+          {/*
+            两个按钮 = 两个动作，不是两个模式：
+            沟通是默认（Enter 也走它），执行只针对这一条消息。
+            按完不留状态，所以不存在"我以为在聊、其实一按就开跑"这种事。
+          */}
+          <div className="ws-mode-btns">
+            {pendingDraft && <span className="ws-mode-lock">先处理上面那版方案</span>}
             <button
-              className="ws-error-close"
               type="button"
-              title="关掉这条报错"
-              aria-label="关闭报错"
-              onClick={() => setError(null)}
+              className="ws-mode-btn chat"
+              onClick={() => void send()}
+              disabled={(!input.trim() && attachments.length === 0) || pending !== null || !!pendingDraft}
+              title="沟通：就这么聊（Enter）"
             >
-              ×
+              沟通
+            </button>
+            <button
+              type="button"
+              className="ws-mode-btn run"
+              onClick={() => void send(true)}
+              disabled={pending !== null || !!pendingDraft}
+              title="执行：把上面聊的整理成方案，确认后才动手"
+            >
+              {pending === "draft" ? "整理中…" : "执行"}
             </button>
           </div>
-        )}
+          {/*
+            报错/提示浮在输入框上方，绝对定位、不占流：
+            以前它是输入框下面的实心条，一出现就把整块输入区往上顶，发送时界面会跳一下。
+          */}
+          {error && (
+            <div
+              className="ws-toast"
+              role="alert"
+              onMouseEnter={() => setErrorHover(true)}
+              onMouseLeave={() => setErrorHover(false)}
+            >
+              <span className="ws-toast-text">{error}</span>
+              <button
+                className="ws-toast-close"
+                type="button"
+                title="关掉这条提示"
+                aria-label="关闭提示"
+                onClick={() => setError(null)}
+              >
+                ×
+              </button>
+            </div>
+          )}
+        </div>
       </aside>
       {confirmDialog}
     </div>

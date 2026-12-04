@@ -47,7 +47,8 @@ const SETTINGS_PAGES: Array<{ key: SettingsPageKey; label: string }> = [
 ];
 
 export default function App() {
-  const [tab, setTab] = useState<TabKey>("workspace");
+  /** 首屏落在宝螺助手（会话）：工作台已经拆成纯启动器，日常做事都在助手这页 */
+  const [tab, setTab] = useState<TabKey>("assistant");
   const [settingsPage, setSettingsPage] = useState<SettingsPageKey>("general");
   /**
    * 已安装插件（shared/plugins.ts）。null = 还没读到配置（按全装渲染，避免闪烁）。
@@ -119,6 +120,7 @@ export default function App() {
         return;
       }
       if (
+        saved === "assistant" ||
         saved === "materials" ||
         saved === "workspace" ||
         saved === "video" ||
@@ -241,9 +243,13 @@ export default function App() {
     changeVoicePage("asr");
   }
 
-  /** 顶部导航「工作台」：回到工作台入口页（对话形态也能一键退回） */
+  /** 顶部导航「宝螺助手」：会话形态（左栏会话 + 对话 + 右侧操作区） */
+  function goAssistant() {
+    changeTab("assistant");
+  }
+
+  /** 顶部导航「工作台」：纯启动器页，只摆插件卡片（会话已经拆去宝螺助手） */
   function goWorkspace() {
-    setWsHome(true);
     changeTab("workspace");
   }
 
@@ -295,15 +301,12 @@ export default function App() {
     else if (k === "voice") changeVoicePage(voicePage);
   }
 
-  /**
-   * 工作台双形态：true = 插件入口页（默认，只摆插件卡片）；
-   * 点「＋ 新建任务」进对话形态（任务列表 + 对话 + 操作区）。
-   * 顶栏「工作台」永远回到入口页。
+  /*
+   * 会话形态 =「宝螺助手」页，插件入口页 =「工作台」页，两者由 tab 决定（不再有内部开关）。
    */
-  const [wsHome, setWsHome] = useState(true);
 
-  /** 工作台右侧操作区的收起/展开：开关在顶部条右端（跟 ZCode 的面板切换一个位置）。
-   * 默认收起——空工作台没任务可看，别占掉半屏；建卡/点任务时会自动请求展开（WorkspaceView）。 */
+  /** 助手右侧操作区的收起/展开：开关在顶部条右端（跟 ZCode 的面板切换一个位置）。
+   * 默认收起——空会话没任务可看，别占掉半屏；建卡/点任务时会自动请求展开（WorkspaceView）。 */
   const [wsPanelOpen, setWsPanelOpen] = useState(false);
   /**
    * 工作台左栏任务列表：不做手动收起开关，只剩窗口太窄
@@ -328,8 +331,8 @@ export default function App() {
 
   return (
     <div className="app">
-      {/* 顶部导航条：品牌 +「工作台 / 设置」两个一级入口，
-        右端留工作台操作区开关。插件页没有左栏，回工作台就点顶栏「工作台」。 */}
+      {/* 顶部导航条：品牌 +「宝螺助手 / 工作台 / 设置」三个一级入口，
+        右端留助手操作区开关。插件页没有左栏，回工作台就点顶栏「工作台」。 */}
     <header className="topnav topnav-slim">
       <span className="topnav-brand-toggle is-static">
         <BrandLogo className="topnav-brand-logo" />
@@ -339,8 +342,15 @@ export default function App() {
         <span className="brand-version" title={`当前版本 v${__APP_VERSION__}`}>
           v{__APP_VERSION__}
         </span>
-        {/* 一级导航：工作台 / 设置（设置含关于，active 一起亮） */}
+        {/* 一级导航：宝螺助手 / 工作台 / 设置（设置含关于，active 一起亮） */}
         <nav className="topnav-tabs">
+          <button
+            type="button"
+            className={`topnav-tab${tab === "assistant" ? " active" : ""}`}
+            onClick={goAssistant}
+          >
+            宝螺助手
+          </button>
           <button
             type="button"
             className={`topnav-tab${tab === "workspace" ? " active" : ""}`}
@@ -356,7 +366,7 @@ export default function App() {
             设置
           </button>
         </nav>
-        {tab === "workspace" && (
+        {tab === "assistant" && (
           <button
             type="button"
             className="topnav-panel-toggle"
@@ -375,7 +385,7 @@ export default function App() {
       </header>
       <main
         className={`content${
-          tab === "workspace"
+          tab === "assistant" || tab === "workspace"
             ? " is-workspace"
             : /* 这些页都是"左栏 + 右区内容"的整屏分栏（视频四页本来就有，
                  素材/语音/设置/关于这次补上左栏来装导航） */
@@ -389,15 +399,17 @@ export default function App() {
         <KeepAlive active={tab === "materials"}>
           <MaterialView onRequestTranscribe={requestTranscribe} />
         </KeepAlive>
-        <KeepAlive active={tab === "workspace"}>
+        {/* 宝螺助手（会话形态）+ 工作台（纯插件启动器）共用一个实例：
+            两页只是同一个组件的两种形态，拆成两个实例会让会话列表各存一份 */}
+        <KeepAlive active={tab === "assistant" || tab === "workspace"}>
           <WorkspaceView
             listShown={wsListShown}
             /* 操作区开合：开关在顶部条，收起后点任务/发消息会请求展开 */
             panelOpen={wsPanelOpen}
             onTogglePanel={() => setWsPanelOpen((v) => !v)}
-            /* 入口页形态：true = 只摆插件卡片；点「＋ 新建任务」进对话形态 */
-            home={wsHome}
-            onLeaveHome={() => setWsHome(false)}
+            /* 工作台 = 只摆插件卡片的启动器；助手 = 会话列表 + 对话 + 操作区 */
+            home={tab === "workspace"}
+            onLeaveHome={() => changeTab("assistant")}
             /* 功能插件入口：装了的才出现在入口页/右侧面板空状态里，点了跳对应页 */
             plugins={workspacePlugins}
             onOpenPlugin={openPlugin}

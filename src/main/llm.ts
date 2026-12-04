@@ -39,6 +39,12 @@ export interface LlmRequest {
   label?: string;
 }
 
+/** 一轮消息（沟通回路要带上下文，所以除了 system/user 还得认 assistant） */
+export interface LlmMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
 const DEFAULT_TIMEOUT_MS = 180_000;
 
 /**
@@ -48,7 +54,29 @@ const DEFAULT_TIMEOUT_MS = 180_000;
 export async function llmComplete(req: LlmRequest): Promise<string> {
   const route = llmRoute();
   if (route.source === "none") throw new Error(route.message ?? NO_ROUTE_MESSAGE);
-  return apiComplete(req, req.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  return apiChat(
+    [
+      { role: "system", content: req.system },
+      { role: "user", content: req.user },
+    ],
+    req,
+    req.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  );
+}
+
+/**
+ * 多轮对话：宝螺助手的「沟通」模式走这条。
+ *
+ * 跟 llmComplete 的差别只有一个：它接受整段上下文。沟通要记事，
+ * 每句都从零开始聊就会一直问"你刚才说的那个是什么"。
+ */
+export async function llmChat(
+  messages: LlmMessage[],
+  req: Omit<LlmRequest, "system" | "user"> = {}
+): Promise<string> {
+  const route = llmRoute();
+  if (route.source === "none") throw new Error(route.message ?? NO_ROUTE_MESSAGE);
+  return apiChat(messages, req, req.timeoutMs ?? DEFAULT_TIMEOUT_MS);
 }
 
 /* ------------------------------------------------------------------ *
@@ -59,7 +87,7 @@ function trimBase(baseUrl: string): string {
   return (baseUrl || "https://api.deepseek.com/v1").replace(/\/+$/, "");
 }
 
-async function apiComplete(req: LlmRequest, timeoutMs: number): Promise<string> {
+async function apiChat(messages: LlmMessage[], req: Omit<LlmRequest, "system" | "user">, timeoutMs: number): Promise<string> {
   const s = settings.getSettings();
   const base = trimBase(s.baseUrl);
   const controller = new AbortController();
@@ -77,10 +105,7 @@ async function apiComplete(req: LlmRequest, timeoutMs: number): Promise<string> 
         },
         body: JSON.stringify({
           model: s.model || "deepseek-chat",
-          messages: [
-            { role: "system", content: req.system },
-            { role: "user", content: req.user },
-          ],
+          messages,
           temperature: req.temperature ?? 0.8,
           ...(req.json ? { response_format: { type: "json_object" } } : {}),
           max_tokens: req.maxTokens ?? 4096,

@@ -18,8 +18,9 @@ import * as settings from "../dialogue/settings";
 import { builtinTemplateConfig } from "../dialogue/builtin-template";
 import { getRecord } from "../records/store";
 import { newTaskId, saveTask, taskWorkDir } from "./store";
-import { parseInstruction, parseInstructionSmart } from "./router";
+import { parseInstruction, parseInstructionSmart, resultForIntent } from "./router";
 import { voiceOptions } from "./voice-options";
+import type { ConversationDraft } from "../../shared/conversation-types";
 
 function textParam(key: string, label: string, value: string, placeholder?: string): AgentParam {
   return { key, label, value, type: "text", placeholder };
@@ -469,4 +470,27 @@ export function createTask(instruction: string, hot?: HotItem | null): AgentCrea
 export async function createTaskSmart(instruction: string, hot?: HotItem | null): Promise<AgentCreateResult> {
   const parse = await parseInstructionSmart(instruction);
   return taskFromParse(instruction, parse, hot);
+}
+
+/**
+ * 按已确认的草案建卡。
+ *
+ * 关键点：**不再重判意图**。用户确认的就是卡上这条路，重跑一遍分流有可能判成另一条
+ * （草案写着对话视频、成品却做图文），那是最难跟用户解释的一类 bug。
+ * 卡标题也用草案里那句话——他点的就是它，卡片顶上写同样的字才不会错位。
+ */
+export function createTaskFromDraft(
+  instruction: string,
+  draft: ConversationDraft,
+  hot?: HotItem | null
+): AgentCreateResult {
+  const res = draft.parsed.resolution;
+  const parse = resultForIntent(draft.intent, {
+    topic: draft.parsed.topic ?? draft.goal,
+    link: draft.parsed.link ?? null,
+    filePath: draft.parsed.inputPath ?? null,
+    durationSec: draft.parsed.duration ? Number(draft.parsed.duration) : null,
+    resolution: res === "portrait" || res === "landscape" ? res : null,
+  });
+  return taskFromParse(instruction, { ...parse, title: draft.goal || parse.title }, hot);
 }

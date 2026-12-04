@@ -38,12 +38,14 @@ import {
 import { runFfmpeg, probeAudioDuration } from "./dialogue/ffmpeg";
 import { describeFsError } from "./fsError";
 import type { AgentCreateResult, AgentTask } from "../shared/agent-types";
-import type { Conversation, ConversationSummary } from "../shared/conversation-types";
+import type { Conversation, ConversationDraft, ConversationSummary } from "../shared/conversation-types";
 import { llmRoute } from "./llm";
 import { cancelTextCard, runTextCard, textCardOutputDir } from "./textcard";
 import type { TextCardRequest, TextCardResult } from "../shared/textcard-types";
 import type { HotItem } from "../shared/storyboard-types";
-import { createTaskSmart } from "./agent/workflows";
+import { createTaskFromDraft, createTaskSmart } from "./agent/workflows";
+import { chatReply } from "./agent/chat";
+import { buildDraft } from "./agent/draft";
 import { writeDialogueScript } from "./agent/script-writer";
 import { getTask, listTasks, removeTask, saveTask } from "./agent/store";
 import {
@@ -51,8 +53,10 @@ import {
   bindTask,
   conversationOfTask,
   createConversation,
+  expirePendingDrafts,
   getConversation,
   listConversations,
+  patchMessage,
   removeConversation,
   renameConversation,
 } from "./agent/conversations";
@@ -1412,6 +1416,40 @@ export function registerIpc() {
       createTaskSmart(instruction, hot)
   );
 
+  /**
+   * 沟通（默认模式）：拿会话上下文回一句话，不建卡、不跑任何东西。
+   *
+   * 以前这里只有 agent:create 一条路——用户想说两句想法，系统一律当成指令去建卡，
+   * 认不出来就回一句固定话术。沟通回路就是补这个缺口。
+   */
+  ipcMain.handle(
+    "agent:chat",
+    async (_e, req: { convId: string | null; text: string }): Promise<string> => {
+      const conv = req.convId ? getConversation(req.convId) : null;
+      return chatReply(conv?.messages ?? [], req.text);
+    }
+  );
+
+  /** 执行（一次性动作）：把这段对话压成一张草案，只出方案不建卡 */
+  ipcMain.handle(
+    "agent:draft",
+    async (
+      _e,
+      req: { convId: string | null; text: string }
+    ): Promise<{ draft: ConversationDraft | null; note?: string }> => {
+      const conv = req.convId ? getConversation(req.convId) : null;
+      const out = await buildDraft(conv?.messages ?? [], req.text);
+      return out.draft ? { draft: out.draft } : { draft: null, note: out.note };
+    }
+  );
+
+  /** 确认草案 → 建卡。按草案定好的链路建，不重判意图（草案与成品不能打架） */
+  ipcMain.handle(
+    "agent:confirmDraft",
+    async (_e, req: { instruction: string; draft: ConversationDraft }): Promise<AgentCreateResult> =>
+      createTaskFromDraft(req.instruction, req.draft)
+  );
+
   ipcMain.handle("agent:list", (): AgentTask[] => listTasks());
   ipcMain.handle("agent:get", (_e, id: string): AgentTask | null => getTask(id));
 
@@ -1437,12 +1475,30 @@ export function registerIpc() {
       _e,
       req: {
         convId: string;
-        message: { role: "user" | "assistant"; text: string; images?: string[]; taskId?: string };
+        message: {
+          role: "user" | "assistant";
+          text: string;
+          images?: string[];
+          taskId?: string;
+          draft?: ConversationDraft;
+        };
       }
     ): Conversation | null => appendMessage(req.convId, req.message)
   );
   ipcMain.handle("conv:bindTask", (_e, req: { convId: string; taskId: string }): Conversation | null =>
     bindTask(req.convId, req.taskId)
+  );
+  /** 作废还挂着的待确认草案：又聊别的了，旧那版不该再能点 */
+  ipcMain.handle("conv:expireDrafts", (_e, convId: string): Conversation | null =>
+    expirePendingDrafts(convId)
+  );
+  /** 就地改一条消息（草案卡确认/作废）：正文不可改，只认 draft 和 taskId */
+  ipcMain.handle(
+    "conv:patchMessage",
+    (
+      _e,
+      req: { convId: string; messageId: string; draft?: ConversationDraft; taskId?: string }
+    ): Conversation | null => patchMessage(req.convId, req.messageId, req)
   );
   ipcMain.handle("conv:rename", (_e, req: { convId: string; title: string }): Conversation | null =>
     renameConversation(req.convId, req.title)

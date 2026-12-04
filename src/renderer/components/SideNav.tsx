@@ -16,6 +16,7 @@
 import { useState, type ReactNode } from "react";
 
 export type TabKey =
+  | "assistant"
   | "workspace"
   | "materials"
   | "video"

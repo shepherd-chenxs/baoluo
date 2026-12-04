@@ -195,6 +195,7 @@ export function appendMessage(
     images: msg.images?.length ? msg.images : undefined,
     at: msg.at ?? Date.now(),
     taskId: msg.taskId,
+    draft: msg.draft,
   };
   conv.messages.push(message);
   if (conv.messages.length > MAX_MESSAGES) {
@@ -217,6 +218,51 @@ export function bindTask(convId: string, taskId: string): Conversation | null {
   if (!conv.taskIds.includes(taskId)) conv.taskIds.push(taskId);
   conv.updatedAt = Date.now();
   persist(list);
+  return conv;
+}
+
+/**
+ * 就地改一条消息（草案卡确认/作废走这里）。
+ * 只认 draft 与 taskId 两个字段——消息正文是"说过的话"，落了盘就不该再被改。
+ */
+export function patchMessage(
+  convId: string,
+  messageId: string,
+  patch: { draft?: ConversationMessage["draft"]; taskId?: string }
+): Conversation | null {
+  const list = load();
+  const conv = list.find((c) => c.id === convId);
+  if (!conv) return null;
+  const msg = conv.messages.find((m) => m.id === messageId);
+  if (!msg) return null;
+  if (patch.draft) msg.draft = patch.draft;
+  if (patch.taskId) msg.taskId = patch.taskId;
+  conv.updatedAt = Date.now();
+  persist(list);
+  return conv;
+}
+
+/**
+ * 把会话里还挂着的待确认草案全作废（→ superseded）。
+ *
+ * 用在"用户又说了别的"这一刻：待确认的卡是闸门，一屏上不能躺着两张都能点的
+ * 「确认执行」——用户点哪张都像自己按错了。聊天/重新出方案之前先清场。
+ */
+export function expirePendingDrafts(convId: string): Conversation | null {
+  const list = load();
+  const conv = list.find((c) => c.id === convId);
+  if (!conv) return null;
+  let touched = false;
+  for (const m of conv.messages) {
+    if (m.draft?.status === "pending") {
+      m.draft = { ...m.draft, status: "superseded" };
+      touched = true;
+    }
+  }
+  if (touched) {
+    conv.updatedAt = Date.now();
+    persist(list);
+  }
   return conv;
 }
 

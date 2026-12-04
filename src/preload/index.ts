@@ -42,7 +42,7 @@ import type {
 } from "../shared/doubao-batch-types";
 import type { GenerateShotOutcome } from "../shared/doubao-shot-types";
 import type { ImageProviderInfo } from "../shared/image-providers";
-import type { Conversation, ConversationSummary } from "../shared/conversation-types";
+import type { Conversation, ConversationDraft, ConversationSummary } from "../shared/conversation-types";
 import type {
   TextCardProgress,
   TextCardRequest,
@@ -513,6 +513,18 @@ const sniffApi = {
 const agentApi = {
   create: (instruction: string, hot?: HotItem): Promise<AgentCreateResult> =>
     ipcRenderer.invoke("agent:create", instruction, hot),
+  /** 沟通（默认模式）：拿上下文回一句话，不建卡 */
+  chat: (req: { convId: string | null; text: string }): Promise<string> =>
+    ipcRenderer.invoke("agent:chat", req),
+  /** 执行（一次性动作）：把这段对话压成一张草案，只出方案不建卡 */
+  draft: (req: {
+    convId: string | null;
+    text: string;
+  }): Promise<{ draft: ConversationDraft | null; note?: string }> =>
+    ipcRenderer.invoke("agent:draft", req),
+  /** 确认草案 → 建卡（按草案定好的链路，不重判意图） */
+  confirmDraft: (req: { instruction: string; draft: ConversationDraft }): Promise<AgentCreateResult> =>
+    ipcRenderer.invoke("agent:confirmDraft", req),
   list: (): Promise<AgentTask[]> => ipcRenderer.invoke("agent:list"),
   get: (id: string): Promise<AgentTask | null> => ipcRenderer.invoke("agent:get", id),
   remove: (id: string): Promise<void> => ipcRenderer.invoke("agent:remove", id),
@@ -554,8 +566,24 @@ const conversationApi = {
   ofTask: (taskId: string): Promise<Conversation | null> => ipcRenderer.invoke("conv:ofTask", taskId),
   append: (req: {
     convId: string;
-    message: { role: "user" | "assistant"; text: string; images?: string[]; taskId?: string };
+    message: {
+      role: "user" | "assistant";
+      text: string;
+      images?: string[];
+      taskId?: string;
+      draft?: ConversationDraft;
+    };
   }): Promise<Conversation | null> => ipcRenderer.invoke("conv:append", req),
+  /** 作废还挂着的待确认草案（又聊别的了，旧那版不该再能点） */
+  expireDrafts: (convId: string): Promise<Conversation | null> =>
+    ipcRenderer.invoke("conv:expireDrafts", convId),
+  /** 就地改一条消息（草案卡确认/作废） */
+  patchMessage: (req: {
+    convId: string;
+    messageId: string;
+    draft?: ConversationDraft;
+    taskId?: string;
+  }): Promise<Conversation | null> => ipcRenderer.invoke("conv:patchMessage", req),
   bindTask: (req: { convId: string; taskId: string }): Promise<Conversation | null> =>
     ipcRenderer.invoke("conv:bindTask", req),
   rename: (req: { convId: string; title: string }): Promise<Conversation | null> =>
