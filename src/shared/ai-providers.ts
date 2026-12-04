@@ -14,6 +14,8 @@ export interface AiProviderPreset {
   needsKey: boolean;
   /** 申请入口，界面上做成可点的提示 */
   keyUrl?: string;
+  /** 没有申请入口时（本机服务）改显示这句话，告诉用户 key 从哪儿抄 */
+  keyHint?: string;
   /** 拉模型列表的路径；OpenAI 兼容网关都是 /models */
   modelsPath: string;
 }
@@ -25,6 +27,21 @@ export const AI_PROVIDERS: AiProviderPreset[] = [
     baseUrl: "http://127.0.0.1:3425/v1",
     model: "group/group-baoluo",
     needsKey: true,
+    modelsPath: "/models",
+  },
+  {
+    key: "token-station",
+    label: "词元驿站",
+    /*
+     * 词元驿站（token-station）自带的本机网关：`node packages/standalone/cli.mjs --port 18063`。
+     * 端口是它的默认值，被占用时它会自己挑一个空闲端口 —— 那种情况下以控制台「客户端接入」
+     * 那页显示的地址为准，这里只能给个最常见的。
+     */
+    baseUrl: "http://127.0.0.1:18063/v1",
+    /* 不猜模型：网关里能调哪些模型，取决于用户在驿站里开了哪些渠道（形如 codearts/glm-5.3-flash） */
+    model: "",
+    needsKey: true,
+    keyHint: "Key 在词元驿站控制台「设置 → API Key」里取（ofm- 开头）；模型先拉列表再选。",
     modelsPath: "/models",
   },
   {

@@ -172,6 +172,13 @@ export default function AiPage() {
             </a>
           </div>
         )}
+        {/* 本机网关没有申请页，改成一句「key 从哪儿抄」的提示 */}
+        {current?.keyHint && (
+          <div className="form-row">
+            <label>Key 位置</label>
+            <span className="story-muted">{current.keyHint}</span>
+          </div>
+        )}
         {current && !current.needsKey && (
           <div className="form-row">
             <label />
