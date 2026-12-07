@@ -17,10 +17,9 @@
  * 跑法：node scripts/test-headless-mcp.cjs
  */
 const fs = require("node:fs");
-const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
-const { spawn, spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
 
 const ROOT = path.resolve(__dirname, "..");
 const ELECTRON = require("electron"); // 纯 node 下这个包导出的是 electron.exe 的路径
@@ -32,19 +31,6 @@ const check = (label, ok, detail = "") => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// 每次测试占一个空闲端口：不能共用默认的 8765 —— 上一次测试留下的 detached
-// 服务会让桥的 health() 误判「已就绪」，复用旧数据目录的服务，作业状态全对不上。
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const s = net.createServer();
-    s.once("error", reject);
-    s.listen(0, "127.0.0.1", () => {
-      const port = s.address().port;
-      s.close(() => resolve(port));
-    });
-  });
-}
-
 // 入口 = 桥（与 bandi 连接器同款 spawn 形态）；桥会确保服务进程在
 function resolveEntry() {
   const bridge = path.join(ROOT, "dist", "headless", "bridge.cjs");
@@ -54,7 +40,7 @@ function resolveEntry() {
   return null;
 }
 
-function startServer(entry, dataDir, port) {
+function startServer(entry, dataDir) {
   // 与 bandi 连接器同款：桥以 ELECTRON_RUN_AS_NODE=1 被拉起（纯 node，stdin 可用），
   // 服务进程由桥确保在（完整 Electron 运行时，桥会摘掉这个环境变量）
   const child = spawn(ELECTRON, [entry], {
@@ -62,8 +48,6 @@ function startServer(entry, dataDir, port) {
     env: {
       ...process.env,
       BAOLUO_DATA_DIR: dataDir,
-      BAOLUO_MCP_PORT: String(port),
-      BAOLUO_MCP_PID_FILE: path.join(dataDir, "service.pid"),
       ELECTRON_RUN_AS_NODE: "1",
       ELECTRON_DISABLE_SECURITY_WARNINGS: "1",
     },
@@ -136,8 +120,7 @@ async function main() {
   }
   console.log(`  入口：${entry}`);
 
-  const port = await freePort();
-  const server = startServer(entry, tmp, port);
+  const server = startServer(entry, tmp);
   const text = (msg) => msg?.result?.content?.[0]?.text ?? "";
   const isErr = (msg) => msg?.result?.isError === true;
 
@@ -214,19 +197,6 @@ async function main() {
     check("测试过程中没有异常", false, String(e?.message ?? e));
   } finally {
     try { server.child.kill(); } catch { /* 已退 */ }
-    // 服务是桥 detached 拉起的，杀桥不会带走它。按 PID 文件杀整棵树，
-    // 否则它会带着这个测试的临时数据目录一直留在机器上。
-    let servicePid = 0;
-    try { servicePid = Number(fs.readFileSync(path.join(tmp, "service.pid"), "utf8").trim()); } catch { /* 没拉起来 */ }
-    if (servicePid > 0) {
-      try {
-        if (process.platform === "win32") {
-          spawnSync("taskkill", ["/PID", String(servicePid), "/T", "/F"], { stdio: "ignore" });
-        } else {
-          process.kill(servicePid, "SIGTERM");
-        }
-      } catch { /* 已经退了 */ }
-    }
     await sleep(500);
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* 删不掉就算了 */ }
   }
