@@ -750,7 +750,7 @@
   !macro PAGE_STATIC STYLE TEXT
     System::Call 'user32::CreateWindowEx(i 0, t "Static", t "${TEXT}", i ${STYLE}, i $7, i $8, i $9, i $2, p $R0, p 0, p 0, p 0) p .R1'
   !macroend
-  ; 真 Button 控件变体（外层窗口子控件）：× 关闭钮用它，ID 2 = IDCANCEL
+  ; 真 Button 控件变体（外层窗口子控件）：ID 2 = IDCANCEL
   !macro PAGE_BUTTON_TOP ID TEXT
     System::Call 'user32::CreateWindowEx(i 0, t "Button", t "${TEXT}", i 0x50008000, i $7, i $8, i $9, i $2, p $HWNDPARENT, p ${ID}, p 0, p 0) p .R1'
   !macroend
@@ -904,7 +904,8 @@ Function InstFilesShow
     SendMessage $PagePercent ${WM_SETFONT} $BodyFont 0
     SetCtlColors $PagePercent "${CLR_PAGETEXT}" "${CLR_PAGE}"
 
-    ; 顶部关闭按钮：真 Button 控件，ID 2 = IDCANCEL
+    ; 右上角关闭按钮：安装过程中也允许取消，点击后走 NSIS 的取消流程，
+    ; 由 .onUserAbort 做二次确认；确认取消后会清理本次已写入的内容。
     !insertmacro PAGE_POS 303 2
     !insertmacro PAGE_SIZE 26 16
     !insertmacro PAGE_BUTTON_TOP 2 "×"
@@ -915,6 +916,15 @@ StrCpy $0 3
     StrCpy $1 "正在准备安装"
     Call ProgressApply
     ${NSD_CreateTimer} OnDragTimer 30
+
+    ; 给外壳窗口挂一个属性标记：隐藏的兜底脚本据此确认“还停在进度页”。
+    ; 用窗口属性而不是标题，既不会被 MUI 改标题覆盖，也不涉及中文编码。
+    System::Call 'user32::SetProp(p $HWNDPARENT, t "BOLUO-INSTALLING", p 1)'
+
+    ; MUI 默认在安装期间禁用“取消”；显式启用，保证 NSIS 能处理取消消息
+    ; （这个原生按钮已由 CleanChrome 移出窗口，不会露出来）
+    GetDlgItem $0 $HWNDPARENT 2
+    EnableWindow $0 1
 
   FunctionEnd
 
@@ -941,6 +951,8 @@ StrCpy $0 3
   Function InstFilesLeave
 
     ${NSD_KillTimer} OnDragTimer
+    ; 撤掉标记，确保兜底脚本不会在完成页上再点一次“下一步”
+    System::Call 'user32::RemoveProp(p $HWNDPARENT, t "BOLUO-INSTALLING")'
   FunctionEnd
 
   ; ---------------- 3. 完成页 ----------------
@@ -1085,6 +1097,49 @@ StrCpy $0 3
     System::Call 'user32::AnimateWindow(p $HWNDPARENT, i 220, i 0x00090000)'
     RMDir /r "$PLUGINSDIR"
     System::Call 'kernel32::ExitProcess(i 0)'
+  FunctionEnd
+
+  ; ---------------- 4. 取消与善后 ----------------
+  ; 安装中点击取消（右上角 × / Esc / 关窗）：先二次确认；
+  ; 选“否”时在 .onUserAbort 里调用 Abort，撤销这次中止、继续安装。
+  Function .onUserAbort
+    ${IfNot} ${Silent}
+      MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "安装尚未完成，确定要取消吗？" IDYES boloCancelOk
+      Abort
+      boloCancelOk:
+    ${EndIf}
+  FunctionEnd
+
+  ; 取消或失败后的善后：清掉本次安装已经写进去的内容，避免留下半装状态。
+  Function .onInstFailed
+    ; 取消后别再让兜底脚本点“下一步”跳到完成页
+    System::Call 'user32::RemoveProp(p $HWNDPARENT, t "BOLUO-INSTALLING")'
+    ${If} $newDesktopLink != ""
+      Delete "$newDesktopLink"
+    ${EndIf}
+    Delete "$newStartMenuLink"
+    ${If} $BootState == "1"
+      Delete "$SMSTARTUP\${PRODUCT_NAME}.lnk"
+    ${EndIf}
+    ${If} $installMode == "all"
+      DeleteRegKey HKLM "${UNINSTALL_REGISTRY_KEY}"
+    ${Else}
+      DeleteRegKey HKCU "${UNINSTALL_REGISTRY_KEY}"
+    ${EndIf}
+    !ifdef UNINSTALL_REGISTRY_KEY_2
+      ${If} $installMode == "all"
+        DeleteRegKey HKLM "${UNINSTALL_REGISTRY_KEY_2}"
+      ${Else}
+        DeleteRegKey HKCU "${UNINSTALL_REGISTRY_KEY_2}"
+      ${EndIf}
+    !endif
+    ; 只有目录里确实有本次装进去的可执行文件时才整体删除，避免误删用户自选目录里的其他文件
+    ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+      ; 先把工作目录挪出去，否则当前目录删不干净
+      SetOutPath "$TEMP"
+      RMDir /r "$INSTDIR"
+    ${EndIf}
+    System::Call 'shell32::SHChangeNotify(i 0x8000000, i 0, i 0, i 0)'
   FunctionEnd
 
 
