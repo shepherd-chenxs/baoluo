@@ -778,12 +778,6 @@
     StrCpy $1 "${TEXT}"
     Call ProgressApply
   !macroend
-  ; 安装结束后把 IDOK 投递给外层窗口：Section 返回、MUI 重新启用“下一步”之后，
-  ; 这条消息会被处理，从而自动进入自绘完成页（NSIS 3.0.4 没有 SetTimer，无法轮询）。
-  !macro POST_FINISH
-    System::Call 'user32::PostMessage(p $HWNDPARENT, i 0x0111, i 1, i 0) i'
-  !macroend
-
 Function InstFilesShow
     Call CleanChrome
     StrCpy $R0 $mui.InstFilesPage
@@ -917,10 +911,6 @@ StrCpy $0 3
     Call ProgressApply
     ${NSD_CreateTimer} OnDragTimer 30
 
-    ; 给外壳窗口挂一个属性标记：隐藏的兜底脚本据此确认“还停在进度页”。
-    ; 用窗口属性而不是标题，既不会被 MUI 改标题覆盖，也不涉及中文编码。
-    System::Call 'user32::SetProp(p $HWNDPARENT, t "BOLUO-INSTALLING", p 1)'
-
     ; MUI 默认在安装期间禁用“取消”；显式启用，保证 NSIS 能处理取消消息
     ; （这个原生按钮已由 CleanChrome 移出窗口，不会露出来）
     GetDlgItem $0 $HWNDPARENT 2
@@ -951,8 +941,6 @@ StrCpy $0 3
   Function InstFilesLeave
 
     ${NSD_KillTimer} OnDragTimer
-    ; 撤掉标记，确保兜底脚本不会在完成页上再点一次“下一步”
-    System::Call 'user32::RemoveProp(p $HWNDPARENT, t "BOLUO-INSTALLING")'
   FunctionEnd
 
   ; ---------------- 3. 完成页 ----------------
@@ -1105,8 +1093,6 @@ StrCpy $0 3
 
   ; 取消或失败后的善后：清掉本次安装已经写进去的内容，避免留下半装状态。
   Function .onInstFailed
-    ; 取消后别再让兜底脚本点“下一步”跳到完成页
-    System::Call 'user32::RemoveProp(p $HWNDPARENT, t "BOLUO-INSTALLING")'
     ${If} $newDesktopLink != ""
       Delete "$newDesktopLink"
     ${EndIf}
