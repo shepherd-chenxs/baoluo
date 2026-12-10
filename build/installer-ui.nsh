@@ -1100,15 +1100,8 @@ StrCpy $0 3
   FunctionEnd
 
   ; ---------------- 4. 取消与善后 ----------------
-  ; 安装中点击取消（右上角 × / Esc / 关窗）：先二次确认；
-  ; 选“否”时在 .onUserAbort 里调用 Abort，撤销这次中止、继续安装。
-  Function .onUserAbort
-    ${IfNot} ${Silent}
-      MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "安装尚未完成，确定要取消吗？" IDYES boloCancelOk
-      Abort
-      boloCancelOk:
-    ${EndIf}
-  FunctionEnd
+  ; 取消前的二次确认由 MUI 标准的 MUI_ABORTWARNING 提供（见 installer.nsh），
+  ; 这里不能定义 .onUserAbort：MUI2 已定义同名函数，重复定义会导致编译失败。
 
   ; 取消或失败后的善后：清掉本次安装已经写进去的内容，避免留下半装状态。
   Function .onInstFailed

@@ -10,6 +10,11 @@ ManifestDPIAwareness PerMonitorV2
   !define MUI_CUSTOMFUNCTION_UNGUIINIT un.UnOnGuiInitCustom
 !endif
 
+; 启用 MUI 标准的“取消确认”：安装尚未完成时点取消会先询问，默认按钮为“否”（继续安装）。
+; 注意：MUI2 已经定义了 .onUserAbort，脚本里不要再自定义同名函数，否则编译报重复。
+!define MUI_ABORTWARNING
+!define MUI_ABORTWARNING_CANCEL_DEFAULT
+
 !macro customWelcomePage
   Page custom MainPage MainPageLeave
 !macroend
